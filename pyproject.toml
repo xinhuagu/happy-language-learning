@@ -6,6 +6,7 @@ requires-python = ">=3.10"
 dependencies = [
     "faster-whisper>=1.1.0",
     "imageio-ffmpeg>=0.5.1",
+    "yt-dlp[default]",  # [default] brings yt-dlp-ejs, the solver for YouTube's JS challenges
     "nvidia-cublas-cu12<12.9.3; sys_platform == 'win32'",  # 12.9.3 ships no Windows wheel
     "nvidia-cudnn-cu12>=9; sys_platform == 'win32'",
 ]

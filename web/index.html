@@ -22,6 +22,58 @@
   .card:hover { border-color: var(--accent); }
   .card b { font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
   .card span { display: block; margin-top: 6px; color: #9a948a; font-family: var(--zh); font-size: 14px; }
+  #bar { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  button { font: inherit; font-family: var(--zh); font-size: 14px; color: #1a1408; background: var(--accent); border: 0;
+           border-radius: 7px; padding: 8px 16px; cursor: pointer; }
+  button.ghost { background: none; color: var(--accent); border: 1px solid #4a4334; padding: 5px 12px; white-space: nowrap; }
+  button:disabled { opacity: .45; cursor: default; }
+  #browser { margin-bottom: 28px; border: 1px solid #2a2820; border-radius: 10px; background: #100f0b; }
+  #crumb { padding: 12px 16px; border-bottom: 1px solid #2a2820; font-family: var(--zh); font-size: 14px; color: #9a948a;
+           overflow-wrap: anywhere; }
+  #files { max-height: 46vh; overflow-y: auto; }
+  .f { display: flex; align-items: center; gap: 12px; padding: 9px 16px; font-family: var(--zh); font-size: 15px;
+       border-bottom: 1px solid #1c1a14; }
+  .f.dir { cursor: pointer; }
+  .f.dir:hover { background: #1a1812; }
+  .f .n { flex: 1; overflow-wrap: anywhere; }
+  .f .m { color: #7d776c; font-size: 13px; white-space: nowrap; }
+  .f a { color: var(--accent); font-size: 13px; white-space: nowrap; }
+  .job { padding: 12px 16px; margin-bottom: 10px; border-radius: 10px; background: #15140f; border: 1px solid #2a2820;
+         font-family: var(--zh); font-size: 14px; }
+  .job b { font-weight: 600; overflow-wrap: anywhere; }
+  .job span { display: block; margin-top: 5px; color: #9a948a; font-size: 13px; overflow-wrap: anywhere; }
+  .job.error span { color: #e08a70; }
+  .job button { float: right; margin-left: 12px; }
+  .job.done span, .job a { color: var(--accent); }
+  .card { display: flex; align-items: center; gap: 14px; }
+  .card a { flex: 1; color: inherit; text-decoration: none; }
+  .bar { height: 6px; margin-top: 10px; border-radius: 3px; background: #2a2820; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .bar.wait i { opacity: .3; }
+  .spin { display: inline-block; width: .85em; height: .85em; margin-right: 8px; vertical-align: -2px; border-radius: 50%;
+          border: 2px solid #4a4334; border-top-color: var(--accent); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .job .idle { display: inline; margin: 0 0 0 10px; color: #7d776c; }
+  #offline { color: #e08a70; font-family: var(--zh); font-size: 14px; margin-bottom: 10px; }
+  #web { margin-bottom: 28px; padding: 16px; border: 1px solid #5a2622; border-radius: 10px; background: #130d0c;
+         font-family: var(--zh); font-size: 14px; color: #9a948a; }
+  #web .line { display: flex; gap: 10px; margin-bottom: 10px; }
+  #url { flex: 1; min-width: 0; font: inherit; font-size: 15px; color: #f3efe8; background: #000; border: 1px solid #4a4334;
+         border-radius: 7px; padding: 8px 12px; }
+  #webmsg a { color: var(--accent); margin-right: 10px; }
+  button.web, .tag.web { background: #c4302b; color: #fff; }
+  .tag { display: inline-block; margin-right: 10px; padding: 2px 8px; border-radius: 4px; vertical-align: 2px;
+         font: normal 12px var(--zh); background: #2e2b22; color: #c9c2b4; }
+  #cards h2 { margin: 26px 0 12px; font: 600 15px var(--zh); color: #9a948a; letter-spacing: .08em; }
+  #tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0 4px; }
+  #q, select { font: inherit; font-family: var(--zh); font-size: 14px; color: #f3efe8; background: #000;
+               border: 1px solid #4a4334; border-radius: 7px; padding: 7px 12px; }
+  #q { flex: 1; min-width: 160px; }
+  .seg { background: none; color: #9a948a; border: 1px solid #4a4334; padding: 6px 12px; }
+  .seg.on { background: #2e2b22; color: var(--accent); border-color: var(--accent); }
+  #usage { width: 100%; font: 13px var(--zh); color: #7d776c; }
+  .card .bar { height: 4px; margin-top: 9px; }
+  .card a:not([href]) { opacity: .55; }
   #library code { background: #15140f; padding: 2px 8px; border-radius: 5px; color: var(--accent); }
 
   /* ---------- player ---------- */
@@ -76,6 +128,22 @@
 <div id="library" hidden>
   <h1>Happy English Learning</h1>
   <p class="sub">看自己硬盘上的视频，顺便把词和词组学了。</p>
+  <div id="bar"><button id="addbtn">＋ 本地视频（从硬盘选）</button><button id="webbtn" class="web">＋ 网上视频（YouTube 链接）</button></div>
+  <div id="browser" hidden><div id="crumb"></div><div id="files"></div></div>
+  <div id="web" hidden>
+    <div class="line"><input id="url" placeholder="粘贴 YouTube 视频链接，如 https://www.youtube.com/watch?v=..." autocomplete="off"><button id="go" class="web">下载并处理</button></div>
+    <div id="webmsg">视频会先下载到这台电脑（最高 1080p），之后和本地视频一样处理、离线观看。</div>
+  </div>
+  <div id="jobs"></div>
+  <div id="tools" hidden>
+    <input id="q" placeholder="搜索片名" autocomplete="off">
+    <button class="seg" data-kind="all">全部</button><button class="seg" data-kind="local">本地</button><button class="seg" data-kind="web">网上</button>
+    <select id="sort">
+      <option value="added">最近添加</option><option value="watched">最近观看</option>
+      <option value="name">名称</option><option value="size">占用空间</option>
+    </select>
+    <div id="usage"></div>
+  </div>
   <div id="cards"></div>
 </div>
 
@@ -96,23 +164,288 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
                 set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const id = new URLSearchParams(location.search).get('v');
-id ? player(id) : library();
 
-async function library() {
+function library() {
   $('library').hidden = false;
-  const items = await (await fetch('/api/library')).json();
+  $('q').oninput = () => { view.q = $('q').value; renderCards(); };
+  $('sort').onchange = () => { view.sort = $('sort').value; store.set('hel-sort', view.sort); renderCards(); };
+  document.querySelectorAll('.seg').forEach(b => b.onclick = () => { view.kind = b.dataset.kind; store.set('hel-kind', view.kind); renderCards(); });
+  loadCards();
+  pollJobs();
+  $('addbtn').onclick = () => {
+    const b = $('browser');
+    b.hidden = !b.hidden;
+    $('web').hidden = true;
+    if (!b.hidden) browse(store.get('hel-dir') || '');
+  };
+  $('webbtn').onclick = () => {
+    $('web').hidden = !$('web').hidden;
+    $('browser').hidden = true;
+    if (!$('web').hidden) $('url').focus();
+  };
+  const submit = async force => {
+    const url = $('url').value.trim(), msg = $('webmsg');
+    if (!url) return;
+    const res = await post('/api/add', { url, force });
+    if (res.ok) { $('url').value = ''; msg.textContent = '已加入队列，进度见下方。'; return pollJobs(); }
+    const err = await res.json();
+    if (err.error === 'exists') {       // already in the library: watch it, or choose to redo it
+      const a = el('a', '', '观看'), b = el('button', 'ghost', '重新处理');
+      a.href = '/?v=' + err.id;
+      b.onclick = () => submit(true);
+      msg.textContent = '这个视频已经处理过了。 ';
+      msg.append(a, b);
+    } else msg.textContent = err.error === 'already queued' ? '这个视频已经在队列中。' : '请输入以 http:// 或 https:// 开头的视频链接。';
+  };
+  $('go').onclick = () => submit(false);
+  $('url').onkeydown = e => { if (e.key === 'Enter') submit(false); };
+  // as soon as a link is pasted: look the video up and say whether it has English subtitles
+  let infoTimer = null;
+  $('url').oninput = () => {
+    clearTimeout(infoTimer);
+    const url = $('url').value.trim(), msg = $('webmsg');
+    if (!/^https?:\/\/\S+$/.test(url)) return;
+    infoTimer = setTimeout(async () => {
+      msg.textContent = '正在查看视频信息和字幕…';
+      const res = await fetch('/api/webinfo?url=' + encodeURIComponent(url));
+      if ($('url').value.trim() !== url) return;       // the link changed while we were asking
+      if (!res.ok) { msg.textContent = '读不到这个视频的信息，请检查链接。'; return; }
+      const info = await res.json();
+      const subs = { manual: '有作者上传的英文字幕，会直接使用',
+                     auto: '只有 YouTube 自动生成的字幕（没有标点），会改用本机语音识别，更准但更慢',
+                     none: '没有英文字幕，会用本机语音识别' }[info.subs];
+      msg.textContent = `《${info.title}》 · ${info.minutes} 分钟 · ${subs}` + (info.exists ? ' · 这个视频已经处理过' : '');
+    }, 500);
+  };
+}
+
+// 本地 / YouTube / 网络 label shown on library cards and jobs
+function kindTag(kind) {
+  return kind === 'local' ? el('i', 'tag', '本地') : el('i', 'tag web', kind === 'yt' ? 'YouTube' : '网络');
+}
+
+// where this browser got to in a video: { t: seconds, d: duration, at: when } or null
+function watchOf(id) {
+  try { return JSON.parse(store.get('hel-watch-' + id)); } catch { return null; }
+}
+
+let libItems = [];
+const view = { q: '', kind: store.get('hel-kind') || 'all', sort: store.get('hel-sort') || 'added' };
+
+async function loadCards() {
+  libItems = await (await fetch('/api/library')).json();
+  renderCards();
+}
+
+function renderCards() {
   const cards = $('cards');
-  if (!items.length) {
-    const p = el('p', 'sub');
-    p.append('还没有视频。先处理一个： ', el('code', '', 'uv run hel.py add "D:\\path\\to\\video.mkv"'));
-    cards.append(p);
+  cards.textContent = '';
+  $('tools').hidden = !libItems.length;
+  if (!libItems.length) { cards.append(el('p', 'sub', '还没有视频。点上面的按钮，选一个来处理。')); return; }
+  $('usage').textContent = `共 ${libItems.length} 部 · 占用 ${libItems.reduce((s, it) => s + it.gb, 0).toFixed(1)} GB`;
+  document.querySelectorAll('.seg').forEach(b => b.classList.toggle('on', b.dataset.kind === view.kind));
+  $('sort').value = view.sort;
+
+  const isWeb = it => it.kind !== 'local';
+  const q = view.q.trim().toLowerCase();
+  const items = libItems.filter(it => (view.kind === 'all' || (view.kind === 'web') === isWeb(it)) && (!q || it.title.toLowerCase().includes(q)));
+  const lastWatched = it => (watchOf(it.id) || {}).at || 0;
+  items.sort({ added: (x, y) => y.added - x.added, watched: (x, y) => lastWatched(y) - lastWatched(x),
+               name: (x, y) => x.title.localeCompare(y.title), size: (x, y) => y.gb - x.gb }[view.sort]);
+
+  if (!q) {   // videos started but not finished, most recent first
+    const going = items.filter(it => it.playable && progress(it).part).sort((x, y) => lastWatched(y) - lastWatched(x)).slice(0, 3);
+    if (going.length) cards.append(el('h2', '', '继续观看'), ...going.map(it => card(it, true)));
   }
-  for (const it of items) {
-    const a = el('a', 'card');
-    a.href = '/?v=' + it.id;
-    a.append(el('b', '', it.title), el('span', '', `${it.words} 个词/词组 · ${it.lines} 句 · ${Math.round(it.duration / 60)} 分钟`));
-    cards.append(a);
+  if (!items.length) cards.append(el('p', 'sub', '没有符合条件的视频。'));
+  if (view.kind !== 'all') return cards.append(...items.map(it => card(it)));
+  for (const web of [false, true]) {   // local and web videos stay in separate groups
+    const group = items.filter(it => isWeb(it) === web);
+    if (group.length) cards.append(el('h2', '', web ? '网上视频' : '本地视频'), ...group.map(it => card(it)));
   }
+}
+
+// { label, frac, part }: part is true when the video was started but not finished
+function progress(it) {
+  const w = watchOf(it.id), frac = w && w.d ? w.t / w.d : 0;
+  if (!w || w.t < 20) return { label: '未看', frac: 0, part: false };
+  if (frac >= 0.95) return { label: '已看完', frac: 1, part: false };
+  return { label: `看到 ${Math.round(frac * 100)}%`, frac, part: true };
+}
+
+function card(it, compact) {
+  const web = it.kind !== 'local', p = progress(it);
+  const c = el('div', 'card'), a = el('a'), title = el('b');
+  if (it.playable) a.href = '/?v=' + it.id;
+  title.append(kindTag(!web ? 'local' : it.id.startsWith('yt-') ? 'yt' : 'web'), it.title);
+  const state = it.playable ? p.label : '视频已释放，恢复后可观看';
+  a.append(title, el('span', '', `${state} · ${it.words} 个词/词组 · ${Math.round(it.duration / 60)} 分钟 · ${it.gb} GB`));
+  if (p.frac) {
+    const bar = el('div', 'bar'), fill = el('i');
+    fill.style.width = p.frac * 100 + '%';
+    bar.append(fill);
+    a.append(bar);
+  }
+  c.append(a);
+  if (compact) return c;
+
+  if (!it.playable && it.rebuildable) {       // mp4 copy was released: rebuild it from the original file
+    const b = el('button', 'ghost', '恢复视频');
+    b.onclick = async () => {
+      b.disabled = true;
+      const res = await post('/api/add', { path: it.source, restore: true });
+      b.textContent = res.ok ? '已加入队列' : '已在队列中';
+      pollJobs();
+    };
+    c.append(b);
+  } else if (it.releasable) {
+    const b = el('button', 'ghost', `释放 ${it.video_gb} GB`);
+    twoStep(b, '确认？字幕和词表保留，下次看要重新转换 1–2 分钟', async () => {
+      const res = await post('/api/release', { id: it.id });
+      if (!res.ok) { b.textContent = (await res.json()).error; return; }
+      loadCards();
+    });
+    c.append(b);
+  }
+  const del = el('button', 'ghost', '删除');
+  const what = web ? '下载的视频也会删掉' : '原视频不受影响';
+  twoStep(del, `确认删除？${what}${it.gb >= 0.1 ? '，共 ' + it.gb + ' GB' : ''}`, async () => {
+    const res = await post('/api/delete', { id: it.id });
+    if (!res.ok) { del.textContent = (await res.json()).error; return; }
+    loadCards();
+    if (!$('browser').hidden) browse(store.get('hel-dir') || '');
+  });
+  c.append(del);
+  return c;
+}
+
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+// first click asks (the button shows `question` for a few seconds), second click runs `action`
+function twoStep(button, question, action) {
+  const label = button.textContent;
+  let timer = null;
+  button.onclick = e => {
+    e.preventDefault();
+    if (timer) { clearTimeout(timer); timer = null; button.disabled = true; return action(); }
+    button.textContent = question;
+    timer = setTimeout(() => { timer = null; button.textContent = label; }, 5000);
+  };
+}
+
+async function browse(path) {
+  const res = await fetch('/api/browse?path=' + encodeURIComponent(path));
+  if (!res.ok) {                      // folder gone or unreadable: fall back to the drive list
+    if (path) return browse('');
+    return;
+  }
+  const d = await res.json();
+  store.set('hel-dir', d.path);
+  $('crumb').textContent = d.path || '选择硬盘';
+  const files = $('files');
+  files.textContent = '';
+  const row = (cls, name, meta) => {
+    const r = el('div', 'f ' + cls);
+    r.append(el('span', 'n', name));
+    if (meta) r.append(el('span', 'm', meta));
+    files.append(r);
+    return r;
+  };
+  if (d.parent !== null) row('dir', '← 上一级').onclick = () => browse(d.parent);
+  for (const f of d.dirs) row('dir', '📁 ' + f.name).onclick = () => browse(f.path);
+  for (const f of d.videos) {
+    const r = row('', '🎬 ' + f.name, f.gb + ' GB');
+    const start = async (b, force) => {
+      b.disabled = true;
+      const res = await post('/api/add', { path: f.path, force });
+      if (res.status === 409 && (await res.json()).error === 'exists') return browse(d.path);  // processed meanwhile
+      b.textContent = res.ok ? '已加入队列' : '已在队列中';
+      pollJobs();
+    };
+    if (f.id) {   // already in the library: watch it, or choose to redo it
+      const a = el('a', '', '已处理 · 观看');
+      a.href = '/?v=' + f.id;
+      const b = el('button', 'ghost', '重新处理');
+      twoStep(b, '确认重新翻译和选词？', () => start(b, true));
+      r.append(a, b);
+    } else {
+      const b = el('button', 'ghost', '处理');
+      b.onclick = () => start(b, false);
+      r.append(b);
+    }
+  }
+  if (!d.dirs.length && !d.videos.length) row('', '这个文件夹里没有视频');
+}
+
+let jobTimer = null, jobsDone = 0;
+const cancelAsk = {};        // job number -> time until which its cancel button is asking for confirmation
+const watched = new Set();   // jobs this page has seen queued or running
+const lastChange = {};   // job number -> { status, at }: when this page last saw the job's output change
+async function pollJobs() {
+  clearTimeout(jobTimer);
+  const box = $('jobs');
+  let jobs;
+  try {
+    jobs = await (await fetch('/api/jobs')).json();
+  } catch {               // server stopped: say so and keep trying
+    if (!$('offline')) { const o = el('div', '', '连接不上本地服务，进度已停止更新。请重新运行 uv run hel.py serve'); o.id = 'offline'; box.prepend(o); }
+    jobTimer = setTimeout(pollJobs, 3000);
+    return;
+  }
+  box.textContent = '';
+  const label = { queued: '排队中…', running: '处理中', cancelling: '正在取消…', done: '完成', error: '失败' };
+  for (const j of jobs.slice().reverse()) {
+    // a finished job is only announced on a page that watched it run; after that it is just a library entry
+    if (j.state === 'queued' || j.state === 'running') watched.add(j.n);
+    if (j.state === 'done' && !watched.has(j.n) || j.state === 'cancelled') continue;
+    const d = el('div', 'job ' + j.state);
+    if (j.state === 'queued' || j.state === 'running') {
+      // not twoStep(): this list is rebuilt every second, so the "asking" state lives outside the button
+      const asking = cancelAsk[j.n] > Date.now();
+      const b = el('button', 'ghost', asking ? '确认取消？' : '取消');
+      b.onclick = async () => {
+        if (asking) { delete cancelAsk[j.n]; await post('/api/cancel', { n: j.n }); }
+        else cancelAsk[j.n] = Date.now() + 5000;
+        pollJobs();
+      };
+      d.append(b);
+    }
+    if (j.state === 'error') {   // floated right, so the first one added sits rightmost
+      const close = el('button', 'ghost', '关闭'), retry = el('button', 'ghost', '重试');
+      close.onclick = async () => { await post('/api/cancel', { n: j.n }); pollJobs(); };
+      retry.onclick = async () => { await post('/api/retry', { n: j.n }); pollJobs(); };
+      d.append(close, retry);
+    }
+    const name = el('b');
+    name.append(kindTag(!/^https?:/.test(j.path) ? 'local' : /youtu\.?be/.test(j.path) ? 'yt' : 'web'), j.name);
+    d.append(name);
+    let text = label[j.state];
+    if (j.state === 'error') text += '：' + j.status;
+    if (j.state === 'running') text = (j.stage || '准备中') + (j.detail ? ' ' + j.detail : j.pct != null ? ' ' + j.pct + '%' : '…');
+    const s = el('span', '', text);
+    if (j.state === 'running') {
+      // the page is rebuilt every second; the negative delay keeps the spinner turning smoothly across rebuilds
+      const spin = el('i', 'spin');
+      spin.style.animationDelay = -(Date.now() % 1000) + 'ms';
+      s.prepend(spin);
+      const seen = lastChange[j.n];
+      if (!seen || seen.status !== j.status) lastChange[j.n] = { status: j.status, at: Date.now() };
+      const idle = Math.round((Date.now() - lastChange[j.n].at) / 1000);
+      if (idle >= 15) s.append(el('span', 'idle', `上次更新 ${idle} 秒前`));
+    }
+    if (j.state === 'done' && j.id) { const a = el('a', '', ' · 观看'); a.href = '/?v=' + j.id; s.append(a); }
+    d.append(s);
+    if (j.state === 'running') {
+      const bar = el('div', 'bar' + (j.pct == null ? ' wait' : '')), fill = el('i');
+      fill.style.width = (j.pct == null ? 100 : j.pct) + '%';
+      bar.append(fill);
+      d.append(bar);
+    }
+    box.append(d);
+  }
+  const done = jobs.filter(j => j.state === 'done').length;
+  if (done !== jobsDone) { jobsDone = done; loadCards(); }
+  if (jobs.some(j => ['queued', 'running', 'cancelling'].includes(j.state))) jobTimer = setTimeout(pollJobs, 1000);
 }
 
 // index of the last element whose key is <= t, or -1
@@ -198,13 +531,16 @@ async function player(id) {
   }
   (function loop() { update(); requestAnimationFrame(loop); })();
 
-  const posKey = 'hel-pos-' + id;
+  // remember where this video was left; the library shows it as progress and "continue watching"
+  const saveWatch = () => { if (v.duration) store.set('hel-watch-' + id, JSON.stringify({ t: v.currentTime, d: v.duration, at: Date.now() })); };
   v.src = '/video/' + id;
   v.addEventListener('loadedmetadata', () => {
-    const p = parseFloat(store.get(posKey));
+    const p = (watchOf(id) || {}).t || parseFloat(store.get('hel-pos-' + id));   // hel-pos-: positions saved by older versions
     if (p > 5 && p < v.duration - 10) v.currentTime = p;
   }, { once: true });
-  setInterval(() => { if (!v.paused) store.set(posKey, v.currentTime); }, 3000);
+  setInterval(() => { if (!v.paused) saveWatch(); }, 3000);
+  v.addEventListener('pause', saveWatch);
+  v.addEventListener('ended', saveWatch);
 
   const jump = dir => {
     const t = v.currentTime, ci = lastAtOrBefore(d.cues, 's', t);
@@ -226,6 +562,8 @@ async function player(id) {
     e.stopPropagation();
   }, true);
 }
+// started last: the functions above use top-level `let`/`const` that must be initialised first
+id ? player(id) : library();
 </script>
 </body>
 </html>
