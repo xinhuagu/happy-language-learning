@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Happy English Learning</title>
+<style>
+  :root {
+    --accent: #e0a070;
+    --en: "Noto Serif", "Source Serif 4", Georgia, "Times New Roman", serif;
+    --zh: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #f3efe8; font-family: var(--en); }
+
+  /* ---------- library ---------- */
+  #library { max-width: 880px; margin: 0 auto; padding: 56px 24px; }
+  #library h1 { font-weight: 600; font-size: 34px; margin: 0 0 6px; }
+  #library p.sub { color: #9a948a; margin: 0 0 36px; font-family: var(--zh); }
+  .card { display: block; padding: 18px 22px; margin-bottom: 12px; border-radius: 10px; background: #15140f;
+          border: 1px solid #2a2820; color: inherit; text-decoration: none; }
+  .card:hover { border-color: var(--accent); }
+  .card b { font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+  .card span { display: block; margin-top: 6px; color: #9a948a; font-family: var(--zh); font-size: 14px; }
+  #library code { background: #15140f; padding: 2px 8px; border-radius: 5px; color: var(--accent); }
+
+  /* ---------- player ---------- */
+  #stage { position: fixed; inset: 0; overflow: hidden; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+  #subs { position: absolute; left: 0; right: 0; bottom: 11%; padding: 0 6%; text-align: center; pointer-events: none;
+          text-shadow: 0 2px 10px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.9); }
+  #stage.panel #subs { right: 22vw; }
+  #en { font-size: clamp(22px, 3.3vw, 56px); font-weight: 600; line-height: 1.28; text-wrap: balance; }
+  #en .hl { color: var(--accent); }
+  #zh { margin-top: .7em; font-family: var(--zh); font-size: clamp(15px, 1.55vw, 27px); color: #f5ead2; letter-spacing: .04em; }
+  #stage.nozh #zh { display: none; }
+
+  #panel { position: absolute; top: 0; right: 0; bottom: 72px; width: 31vw; padding: 3.2vh 1.6vw 0 6vw;
+           background: linear-gradient(to right, transparent, rgba(0,0,0,.72) 38%, rgba(0,0,0,.86));
+           display: none; flex-direction: column; }
+  #stage.panel #panel { display: flex; }
+  #phead { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--zh);
+           font-size: clamp(14px, 1.35vw, 34px); padding-bottom: 1vh; }
+  #count { color: var(--accent); font-family: var(--en); }
+  #scroll { position: relative; flex: 1; overflow: hidden;
+            -webkit-mask-image: linear-gradient(to bottom, transparent, #000 5%, #000 80%, transparent);
+                    mask-image: linear-gradient(to bottom, transparent, #000 5%, #000 80%, transparent); }
+  #list { position: absolute; left: 0; right: 0; top: 0; padding-top: 3vh; transition: transform .45s ease; }
+  .entry { padding: .7vw .9vw; border-radius: 6px; cursor: pointer; opacity: .42; transition: opacity .3s, background .3s; }
+  .entry:hover { opacity: .8; }
+  .entry.on { opacity: 1; background: rgba(255,255,255,.13); }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .head { font-size: clamp(16px, 1.7vw, 44px); font-weight: 600; overflow-wrap: anywhere; }
+  .entry.on .head { color: var(--accent); }
+  .times { font-size: clamp(12px, 1vw, 24px); white-space: nowrap; color: #cfc8ba; }
+  .entry.on .times { color: var(--accent); }
+  .ipa { display: none; margin-top: .3vw; font-size: clamp(12px, 1.15vw, 28px); color: #d8d2c6; }
+  .entry.on .ipa { display: block; }
+  .mean { margin-top: .3vw; font-family: var(--zh); font-size: clamp(12px, 1.15vw, 28px); color: #b9b3a6; }
+  .entry.on .mean { color: var(--accent); }
+  .dots { float: right; margin-top: .6vw; display: flex; gap: .4vw; }
+  .dots i { width: clamp(6px, .5vw, 12px); height: clamp(6px, .5vw, 12px); border-radius: 50%; background: rgba(255,255,255,.22); }
+  .dots i.f { background: #cfc8ba; }
+  .entry.on .dots i.f { background: var(--accent); }
+
+  #back { position: absolute; top: 14px; left: 16px; padding: 6px 12px; border-radius: 6px; font-family: var(--zh);
+          font-size: clamp(13px, 1vw, 22px); color: #ddd; text-decoration: none; background: rgba(0,0,0,.5); opacity: 0; transition: opacity .2s; }
+  #stage:hover #back { opacity: 1; }
+  #help { position: absolute; top: 14px; left: 8vw; padding: 6px 12px; border-radius: 6px; font-family: var(--zh);
+          font-size: clamp(12px, .95vw, 20px); color: #bbb; background: rgba(0,0,0,.5); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #stage:hover #help { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="library" hidden>
+  <h1>Happy English Learning</h1>
+  <p class="sub">看自己硬盘上的视频，顺便把词和词组学了。</p>
+  <div id="cards"></div>
+</div>
+
+<div id="stage" class="panel" hidden>
+  <video id="v" controls autoplay></video>
+  <div id="subs"><div id="en"></div><div id="zh"></div></div>
+  <div id="panel">
+    <div id="phead"><span id="total"></span><span id="count"></span></div>
+    <div id="scroll"><div id="list"></div></div>
+  </div>
+  <a id="back" href="/">← 片库</a>
+  <div id="help">空格 播放/暂停 · ←/→ 上一句/下一句 · R 重听本句 · C 中文开关 · L 词表开关 · 点击词条跳到例句</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const id = new URLSearchParams(location.search).get('v');
+id ? player(id) : library();
+
+async function library() {
+  $('library').hidden = false;
+  const items = await (await fetch('/api/library')).json();
+  const cards = $('cards');
+  if (!items.length) {
+    const p = el('p', 'sub');
+    p.append('还没有视频。先处理一个： ', el('code', '', 'uv run hel.py add "D:\\path\\to\\video.mkv"'));
+    cards.append(p);
+  }
+  for (const it of items) {
+    const a = el('a', 'card');
+    a.href = '/?v=' + it.id;
+    a.append(el('b', '', it.title), el('span', '', `${it.words} 个词/词组 · ${it.lines} 句 · ${Math.round(it.duration / 60)} 分钟`));
+    cards.append(a);
+  }
+}
+
+// index of the last element whose key is <= t, or -1
+function lastAtOrBefore(arr, key, t) {
+  let lo = 0, hi = arr.length - 1, ans = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (arr[mid][key] <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+  return ans;
+}
+
+async function player(id) {
+  const res = await fetch('/api/data/' + id);
+  if (!res.ok) { location.href = '/'; return; }
+  const d = await res.json();
+  document.title = d.title + ' · Happy English Learning';
+  const stage = $('stage'), v = $('v'), list = $('list');
+  stage.hidden = false;
+  if (store.get('hel-nozh') === '1') stage.classList.add('nozh');
+  if (store.get('hel-nopanel') === '1') stage.classList.remove('panel');
+
+  // every highlighted occurrence, in time order
+  const hits = [];
+  d.cues.forEach((c, ci) => c.items.forEach(it => hits.push({ t: it.t, e: it.e, n: it.n, c: ci, zh: it.zh })));
+  hits.sort((a, b) => a.t - b.t);
+  let seen = -1;
+  for (const h of hits) { seen = Math.max(seen, h.e); h.seen = seen; }
+  const occ = d.entries.map(() => []);
+  for (const h of hits) occ[h.e].push(h);
+
+  $('total').textContent = `本集 ${d.entries.length} 个词`;
+  const rows = d.entries.map((en, ei) => {
+    const row = el('div', 'entry');
+    const top = el('div', 'row');
+    top.append(el('span', 'head', en.head), el('span', 'times', '×' + en.count));
+    const dots = el('div', 'dots');
+    if (en.count <= 8) for (let k = 0; k < en.count; k++) dots.append(el('i'));
+    const mean = el('div', 'mean', en.zh);
+    row.append(top, el('div', 'ipa', [en.pos, en.ipa].filter(Boolean).join(' ')), dots, mean);
+    row.onclick = () => {
+      const next = occ[ei].find(h => d.cues[h.c].s > v.currentTime + 0.05) || occ[ei][0];
+      if (next) { v.currentTime = d.cues[next.c].s; v.play(); }
+    };
+    list.append(row);
+    return { row, dots: [...dots.children], mean };
+  });
+
+  let curCue = -2, curHit = -2;
+  function update() {
+    const t = v.currentTime;
+    let ci = lastAtOrBefore(d.cues, 's', t);
+    if (ci >= 0 && t > d.cues[ci].e + 0.8) ci = -1;
+    if (ci !== curCue) {
+      curCue = ci;
+      const en = $('en');
+      en.textContent = '';
+      $('zh').textContent = ci < 0 ? '' : d.cues[ci].zh;
+      if (ci >= 0) {
+        const c = d.cues[ci];
+        c.words.forEach((w, i) => {
+          const it = c.items.find(it => i >= it.a && i <= it.b);
+          if (i) en.append(' ');
+          en.append(it ? el('span', 'hl', w) : w);
+        });
+      }
+    }
+    const hi = lastAtOrBefore(hits, 't', t + 0.05);
+    if (hi !== curHit) {
+      curHit = hi;
+      const h = hits[hi];
+      rows.forEach((r, ei) => {
+        r.row.classList.toggle('on', !!h && h.e === ei);
+        const done = occ[ei].filter(o => o.t <= t + 0.05).length;
+        r.dots.forEach((dot, k) => dot.classList.toggle('f', k < done));
+        r.mean.textContent = h && h.e === ei ? h.zh || d.entries[ei].zh : d.entries[ei].zh;
+      });
+      $('count').textContent = `${h ? h.seen + 1 : 0} / ${d.entries.length}`;
+      let y = 0;
+      if (h) {
+        const r = rows[h.e].row;
+        y = Math.max(0, r.offsetTop + r.offsetHeight / 2 - $('scroll').clientHeight * 0.42);
+      }
+      list.style.transform = `translateY(${-y}px)`;
+    }
+  }
+  (function loop() { update(); requestAnimationFrame(loop); })();
+
+  const posKey = 'hel-pos-' + id;
+  v.src = '/video/' + id;
+  v.addEventListener('loadedmetadata', () => {
+    const p = parseFloat(store.get(posKey));
+    if (p > 5 && p < v.duration - 10) v.currentTime = p;
+  }, { once: true });
+  setInterval(() => { if (!v.paused) store.set(posKey, v.currentTime); }, 3000);
+
+  const jump = dir => {
+    const t = v.currentTime, ci = lastAtOrBefore(d.cues, 's', t);
+    let target = dir > 0 ? ci + 1 : (ci >= 0 && t - d.cues[ci].s > 1.5 ? ci : ci - 1);
+    target = Math.max(0, Math.min(d.cues.length - 1, target));
+    v.currentTime = d.cues[target].s;
+  };
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const k = e.key.toLowerCase();
+    if (k === ' ') v.paused ? v.play() : v.pause();
+    else if (k === 'arrowleft') jump(-1);
+    else if (k === 'arrowright') jump(1);
+    else if (k === 'r') { const ci = lastAtOrBefore(d.cues, 's', v.currentTime); if (ci >= 0) { v.currentTime = d.cues[ci].s; v.play(); } }
+    else if (k === 'c') store.set('hel-nozh', stage.classList.toggle('nozh') ? '1' : '0');
+    else if (k === 'l') store.set('hel-nopanel', stage.classList.toggle('panel') ? '0' : '1');
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+}
+</script>
+</body>
+</html>
