@@ -24,7 +24,7 @@
 - 现有功能（片库页、`hel.py add`、"加入 Happy English"按钮）行为不变。
 - 重启本机服务前先看 `GET /api/jobs`：有 `queued` / `running` 的任务就先问使用者。
 - 在使用者的 Netflix 上试验：先记下播放进度和字幕语言，结束后恢复并暂停；用"继续观看"里已有的片子。
-- 每个任务结束提交一次，提交信息风格同 `git log`（英文、一句话说清做了什么），结尾加 `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`。
+- 每个任务结束提交一次，提交信息风格同 `git log`（英文、一句话说清做了什么）。提交信息里不要出现任何 Claude 署名（使用者明确要求）。
 
 ## Review Focus
 
