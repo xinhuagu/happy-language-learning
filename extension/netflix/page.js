@@ -163,7 +163,10 @@
       else if (d.cmd === "movie") reply = { ok: true, movieId };
       else if (d.cmd === "seek") {
         const pl = player();
-        if (pl) pl.p.seek(Math.round(d.ms));  // never through <video>.currentTime: the player would not follow
+        if (pl) {
+          pl.p.seek(Math.round(d.ms));  // never through <video>.currentTime: the player would not follow
+          if (d.play) pl.p.play();
+        }
         reply = { ok: !!pl };
       } else return;
     } catch (err) {
