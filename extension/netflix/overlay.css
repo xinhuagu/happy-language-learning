@@ -20,7 +20,8 @@ html.hel-on .player-timedtext { display: none !important; }
 #hel-root.hel-panel-on #hel-subs { right: 22vw; }
 #hel-en { font-size: clamp(22px, 3.3vw, 56px); font-weight: 600; line-height: 1.28; text-wrap: balance; }
 #hel-en .hel-hl { color: var(--accent); }
-#hel-zh { margin-top: .7em; font-family: var(--zh); font-size: clamp(15px, 1.55vw, 27px); color: #f5ead2; letter-spacing: .04em; }
+/* larger than on the player page (1.55vw there): asked for by the viewer when first used on Netflix */
+#hel-zh { margin-top: .5em; font-family: var(--zh); font-size: clamp(20px, 2.4vw, 42px); color: #f5ead2; letter-spacing: .04em; }
 #hel-root.hel-nozh #hel-zh { display: none; }
 
 /* the shade runs the full height; the list itself stops above the control bar */
