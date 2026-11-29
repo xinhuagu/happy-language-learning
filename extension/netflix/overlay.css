@@ -1,0 +1,60 @@
+/* Netflix mode: subtitles and word list drawn over the Netflix player. The rules are those of the player
+   page (web/index.html), under #hel-root with a hel- prefix so they cannot meet Netflix's own. */
+
+/* Netflix's own subtitles give way while the overlay is up */
+html.hel-on .player-timedtext { display: none !important; }
+
+#hel-root {
+  --accent: #e0a070;
+  --en: "Noto Serif", "Source Serif 4", Georgia, "Times New Roman", serif;
+  --zh: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  position: absolute; inset: 0; z-index: 10; overflow: hidden;
+  pointer-events: none;                  /* clicks go through to Netflix, except on word list entries */
+  color: #f3efe8; font-family: var(--en); text-align: left;
+}
+#hel-root * { box-sizing: border-box; }
+
+/* 16% from the bottom: above Netflix's control bar when it shows */
+#hel-subs { position: absolute; left: 0; right: 0; bottom: 16%; padding: 0 6%; text-align: center;
+            text-shadow: 0 2px 10px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.9); }
+#hel-root.hel-panel-on #hel-subs { right: 22vw; }
+#hel-en { font-size: clamp(22px, 3.3vw, 56px); font-weight: 600; line-height: 1.28; text-wrap: balance; }
+#hel-en .hel-hl { color: var(--accent); }
+#hel-zh { margin-top: .7em; font-family: var(--zh); font-size: clamp(15px, 1.55vw, 27px); color: #f5ead2; letter-spacing: .04em; }
+#hel-root.hel-nozh #hel-zh { display: none; }
+
+/* the shade runs the full height; the list itself stops above the control bar */
+#hel-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 31vw; padding: 3.2vh 1.6vw 16vh 6vw;
+             background: linear-gradient(to right, transparent, rgba(0,0,0,.72) 38%, rgba(0,0,0,.86));
+             display: none; flex-direction: column; }
+#hel-root.hel-panel-on #hel-panel { display: flex; }
+#hel-phead { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--zh);
+             font-size: clamp(14px, 1.35vw, 34px); padding-bottom: 1vh; }
+#hel-count { color: var(--accent); font-family: var(--en); }
+#hel-note { font-family: var(--zh); font-size: clamp(12px, 1.05vw, 24px); color: #b9b3a6; padding-bottom: 1vh; }
+#hel-note:empty { display: none; }
+#hel-scroll { position: relative; flex: 1; overflow: hidden;
+              -webkit-mask-image: linear-gradient(to bottom, transparent, #000 5%, #000 80%, transparent);
+                      mask-image: linear-gradient(to bottom, transparent, #000 5%, #000 80%, transparent); }
+#hel-list { position: absolute; left: 0; right: 0; top: 0; padding-top: 3vh; transition: transform .45s ease; }
+.hel-entry { padding: .7vw .9vw; border-radius: 6px; cursor: pointer; opacity: .42; transition: opacity .3s, background .3s;
+             pointer-events: auto; }
+.hel-entry:hover { opacity: .8; }
+.hel-entry.hel-cur { opacity: 1; background: rgba(255,255,255,.13); }
+.hel-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.hel-head { font-size: clamp(16px, 1.7vw, 44px); font-weight: 600; overflow-wrap: anywhere; }
+.hel-entry.hel-cur .hel-head { color: var(--accent); }
+.hel-times { font-size: clamp(12px, 1vw, 24px); white-space: nowrap; color: #cfc8ba; }
+.hel-entry.hel-cur .hel-times { color: var(--accent); }
+.hel-ipa { display: none; margin-top: .3vw; font-size: clamp(12px, 1.15vw, 28px); color: #d8d2c6; }
+.hel-entry.hel-cur .hel-ipa { display: block; }
+.hel-mean { margin-top: .3vw; font-family: var(--zh); font-size: clamp(12px, 1.15vw, 28px); color: #b9b3a6; }
+.hel-entry.hel-cur .hel-mean { color: var(--accent); }
+.hel-dots { float: right; margin-top: .6vw; display: flex; gap: .4vw; }
+.hel-dots i { width: clamp(6px, .5vw, 12px); height: clamp(6px, .5vw, 12px); border-radius: 50%; background: rgba(255,255,255,.22); }
+.hel-dots i.hel-f { background: #cfc8ba; }
+.hel-entry.hel-cur .hel-dots i.hel-f { background: var(--accent); }
+
+#hel-toast { position: fixed; top: 16px; right: 16px; z-index: 2147483647; max-width: 340px; padding: 11px 15px;
+             border-radius: 10px; background: #3a4250; color: #fff; font: 14px/1.45 system-ui, "Microsoft YaHei", sans-serif;
+             box-shadow: 0 6px 22px rgba(0,0,0,.3); pointer-events: none; }

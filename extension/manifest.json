@@ -36,7 +36,11 @@
       ],
       "js": [
         "netflix/core.js",
+        "netflix/overlay.js",
         "netflix/content.js"
+      ],
+      "css": [
+        "netflix/overlay.css"
       ],
       "run_at": "document_idle"
     }
