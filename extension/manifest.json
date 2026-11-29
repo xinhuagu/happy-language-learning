@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Happy English Learning",
+  "version": "0.2.0",
+  "description": "一键把当前页面的视频加入 Happy English Learning；程序没开会自动启动。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2g1mBgdVVv4dplvESVOq+XKiwxBMh90hebHRa4AmvYiLKbaefvxZvOeCMa20xiTGWkegfOb2rRDOehnFNsB2bTi3ijecZe9N0CYJIhrHszwe/1fEwkZdoXXuj4sHV+pQPaOjkFj+RncY71Ded6XL4wzmK054ZUHQbe5pfxcVVMEiSpETatYBAz3xl1rG6CJ/ouQy7gVLtkhlx0nwKBEgRx4LVdfrr1L7B/0sHfZOmFmMxX/UYPk7DBtGCF8cztiJoWMTyJT8cs1HHj1sADZ7wX8YERE3ngPLhqIjBg9D/oC8LRQmyx/to9TprosONhsz7s/qI7uJ0DJ4AWavOfJtjQIDAQAB",
+  "permissions": ["nativeMessaging", "activeTab", "scripting", "contextMenus", "tabs"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "加入 Happy English",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

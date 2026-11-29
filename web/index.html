@@ -172,6 +172,8 @@ function library() {
   document.querySelectorAll('.seg').forEach(b => b.onclick = () => { view.kind = b.dataset.kind; store.set('hel-kind', view.kind); renderCards(); });
   loadCards();
   pollJobs();
+  // browsers slow timers down in background tabs, so catch up the moment this one is looked at again
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollJobs(); });
   $('addbtn').onclick = () => {
     const b = $('browser');
     b.hidden = !b.hidden;
@@ -253,14 +255,13 @@ function renderCards() {
   items.sort({ added: (x, y) => y.added - x.added, watched: (x, y) => lastWatched(y) - lastWatched(x),
                name: (x, y) => x.title.localeCompare(y.title), size: (x, y) => y.gb - x.gb }[view.sort]);
 
-  if (!q) {   // videos started but not finished, most recent first
-    const going = items.filter(it => it.playable && progress(it).part).sort((x, y) => lastWatched(y) - lastWatched(x)).slice(0, 3);
-    if (going.length) cards.append(el('h2', '', '继续观看'), ...going.map(it => card(it, true)));
-  }
+  // videos started but not finished, most recent first; each video is listed once, so these leave the groups below
+  const going = q ? [] : items.filter(it => it.playable && progress(it).part).sort((x, y) => lastWatched(y) - lastWatched(x)).slice(0, 3);
+  if (going.length) cards.append(el('h2', '', '继续观看'), ...going.map(it => card(it)));
+  const rest = items.filter(it => !going.includes(it));
   if (!items.length) cards.append(el('p', 'sub', '没有符合条件的视频。'));
-  if (view.kind !== 'all') return cards.append(...items.map(it => card(it)));
   for (const web of [false, true]) {   // local and web videos stay in separate groups
-    const group = items.filter(it => isWeb(it) === web);
+    const group = rest.filter(it => isWeb(it) === web);
     if (group.length) cards.append(el('h2', '', web ? '网上视频' : '本地视频'), ...group.map(it => card(it)));
   }
 }
@@ -273,7 +274,7 @@ function progress(it) {
   return { label: `看到 ${Math.round(frac * 100)}%`, frac, part: true };
 }
 
-function card(it, compact) {
+function card(it) {
   const web = it.kind !== 'local', p = progress(it);
   const c = el('div', 'card'), a = el('a'), title = el('b');
   if (it.playable) a.href = '/?v=' + it.id;
@@ -287,7 +288,6 @@ function card(it, compact) {
     a.append(bar);
   }
   c.append(a);
-  if (compact) return c;
 
   if (!it.playable && it.rebuildable) {       // mp4 copy was released: rebuild it from the original file
     const b = el('button', 'ghost', '恢复视频');
@@ -445,7 +445,8 @@ async function pollJobs() {
   }
   const done = jobs.filter(j => j.state === 'done').length;
   if (done !== jobsDone) { jobsDone = done; loadCards(); }
-  if (jobs.some(j => ['queued', 'running', 'cancelling'].includes(j.state))) jobTimer = setTimeout(pollJobs, 1000);
+  // keeps asking even when nothing is running: videos also arrive from outside this page (the browser extension)
+  jobTimer = setTimeout(pollJobs, jobs.some(j => ['queued', 'running', 'cancelling'].includes(j.state)) ? 1000 : 3000);
 }
 
 // index of the last element whose key is <= t, or -1
@@ -533,6 +534,15 @@ async function player(id) {
 
   // remember where this video was left; the library shows it as progress and "continue watching"
   const saveWatch = () => { if (v.duration) store.set('hel-watch-' + id, JSON.stringify({ t: v.currentTime, d: v.duration, at: Date.now() })); };
+  // volume, mute and speed are remembered across all videos
+  let prefs = {};
+  try { prefs = JSON.parse(store.get('hel-player')) || {}; } catch {}
+  if (prefs.volume >= 0 && prefs.volume <= 1) v.volume = prefs.volume;
+  v.muted = !!prefs.muted;
+  if (prefs.rate > 0) v.defaultPlaybackRate = v.playbackRate = prefs.rate;   // default too: loading a source resets the rate to it
+  const savePrefs = () => store.set('hel-player', JSON.stringify({ volume: v.volume, muted: v.muted, rate: v.playbackRate }));
+  v.addEventListener('volumechange', savePrefs);
+  v.addEventListener('ratechange', savePrefs);
   v.src = '/video/' + id;
   v.addEventListener('loadedmetadata', () => {
     const p = (watchOf(id) || {}).t || parseFloat(store.get('hel-pos-' + id));   // hel-pos-: positions saved by older versions

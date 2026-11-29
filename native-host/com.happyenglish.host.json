@@ -1,0 +1,7 @@
+{
+  "name": "com.happyenglish.host",
+  "description": "Happy English Learning launcher",
+  "path": "host.bat",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://ejplffnkhjbhhckfgadbaknkpdapknmp/"]
+}

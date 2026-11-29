@@ -74,17 +74,26 @@ def probe(path):
 TEXT_SUBS = {"subrip", "ass", "ssa", "mov_text", "webvtt"}
 
 
+def is_english(path):
+    """False for a subtitle file in another language or a bilingual one. English text is nearly all
+    ASCII in any encoding; Chinese (UTF-8 or GBK) and bilingual files are full of high bytes."""
+    raw = Path(path).read_bytes()
+    return bool(raw) and sum(b >= 0x80 for b in raw) / len(raw) < 0.1
+
+
 def find_srt(src, subs, out):
     """English subtitles for the video: a sidecar .srt, else an embedded text track. None if neither."""
     for name in (f"{src.stem}.en.srt", f"{src.stem}.eng.srt", f"{src.stem}.srt"):
-        if (src.parent / name).is_file():
-            return src.parent / name
+        sidecar = src.parent / name
+        if sidecar.is_file():
+            if is_english(sidecar):
+                return sidecar
+            print(f"  skipping {name}: not English")
     for n, (codec, lang) in enumerate(subs):
         if codec in TEXT_SUBS and lang.startswith("en"):
             srt = out / "embedded.srt"
             run_ffmpeg(["-i", str(src), "-map", f"0:s:{n}", str(srt)])
-            # tracks tagged English are sometimes bilingual (English + Chinese on each line); skip those
-            if len(re.findall(r"[一-鿿]", srt.read_text("utf-8", errors="replace"))) < 50:
+            if is_english(srt):  # tracks tagged English are sometimes bilingual; skip those
                 return srt
             srt.unlink()
     return None
@@ -256,6 +265,10 @@ REFERENCE = """
 EMPTY_DIR = tempfile.mkdtemp(prefix="hel-claude-")
 
 
+class Declined(Exception):
+    """Claude answered in prose instead of JSON: it would not work on that passage."""
+
+
 def call_claude(prompt, model):
     exe = shutil.which("claude")
     if not exe:
@@ -271,14 +284,14 @@ def call_claude(prompt, model):
     if r.returncode != 0:
         raise RuntimeError(f"claude exited {r.returncode}: {(r.stderr or r.stdout).strip()[:400]}")
     result = json.loads(r.stdout)["result"]
+    if "{" not in result:
+        raise Declined(result.strip()[:200])
     return json.loads(result[result.index("{"): result.rindex("}") + 1])
 
 
-def annotate_chunk(k, cues, start, title, model, cache_dir, ref=None):
-    cache = cache_dir / f"{k:04d}.json"
-    if cache.exists():
-        return json.loads(cache.read_text("utf-8"))
-    chunk = cues[start:start + CHUNK]
+def annotate_lines(cues, start, count, title, model, ref):
+    """One request for `count` lines from `start` -> {line number: annotation}."""
+    chunk = cues[start:start + count]
     lines = "\n".join(f"[{start + j}] {' '.join(c['words'])}" for j, c in enumerate(chunk))
     prev = cues[max(0, start - 3):start]
     context = ("\n前文（仅供理解上下文，不要输出）：\n" + "\n".join(" ".join(c["words"]) for c in prev) + "\n") if prev else ""
@@ -287,10 +300,15 @@ def annotate_chunk(k, cues, start, title, model, cache_dir, ref=None):
     prompt = PROMPT.format(title=title, context=context, lines=lines,
                            reference=REFERENCE.format(ref=heard) if heard else "")
     wanted = set(range(start, start + len(chunk)))
-    best, err = {}, None
+    best, err, refusals = {}, None, 0
     for _ in range(3):
         try:
             got = {c["i"]: c for c in call_claude(prompt, model)["cues"] if c.get("i") in wanted}
+        except Declined as e:
+            err, refusals = e, refusals + 1
+            if refusals == 2:  # a refusal is about the content; asking a third time will not change it
+                break
+            continue
         except Exception as e:
             err = e
             continue
@@ -299,8 +317,24 @@ def annotate_chunk(k, cues, start, title, model, cache_dir, ref=None):
         if len(best) == len(wanted):
             break
     if not best:
+        if isinstance(err, Declined):
+            raise err
         raise RuntimeError(f"annotation failed for lines {start}-{start + len(chunk) - 1}: {err}")
-    out = [best.get(i, {"i": i, "zh": "", "items": []}) for i in sorted(wanted)]
+    return best
+
+
+def annotate_chunk(k, cues, start, title, model, cache_dir, ref=None):
+    cache = cache_dir / f"{k:04d}.json"
+    if cache.exists():
+        return json.loads(cache.read_text("utf-8"))
+    count = len(cues[start:start + CHUNK])
+    try:
+        best = annotate_lines(cues, start, count, title, model, ref)
+    except Declined:
+        # Claude would not translate this passage. That is its call and it is not worked around (no
+        # re-asking in smaller pieces): the video still gets processed, with these lines in English only.
+        best = {}
+    out = [best.get(i, {"i": i, "zh": "", "items": []}) for i in range(start, start + count)]
     cache.write_text(json.dumps(out, ensure_ascii=False), "utf-8")
     return out
 
@@ -514,6 +548,8 @@ def cmd_add(a):
         if srt:
             if not srt.is_file():
                 sys.exit(f"Subtitle file not found: {srt}")
+            if not is_english(srt):
+                sys.exit(f"That subtitle file is not English: {srt}")
             print(f"  using subtitles: {srt}")
             cues = srt_cues(srt, start, length)
         else:
@@ -545,6 +581,9 @@ def cmd_add(a):
     entries, dropped, corrected = assemble(cues, annotated)
     if corrected:
         print(f"  {corrected} lines corrected against YouTube's captions")
+    blank = sum(1 for c in cues if not c["zh"])
+    if blank:
+        print(f"  {blank} lines left untranslated (Claude declined or skipped them)")
 
     # 3. a file the browser can play
     playable = src
