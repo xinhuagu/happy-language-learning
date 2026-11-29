@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import netflix
 from annotate import REFERENCE, Declined, annotate_lines, locate, norm
 
 ROOT = Path(__file__).resolve().parent
@@ -681,6 +682,10 @@ def job_worker():
             PROCS.pop(job["n"], None)
 
 
+NETFLIX = None  # netflix.Store while the server runs
+EXTENSION_ORIGIN = "chrome-extension://ejplffnkhjbhhckfgadbaknkpdapknmp"  # fixed by "key" in extension/manifest.json
+MAX_NETFLIX_BODY = 8 * 2**20  # two subtitle files of a long film come to well under 1 MB
+
 MIME = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm"}
 
 
@@ -733,12 +738,14 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionError, OSError):
             pass  # the browser aborts range requests whenever the user seeks
 
-    def local_only(self):
+    def local_only(self, extension=False):
         """Refuse requests that don't address this server by its loopback name (DNS rebinding) or that
-        come from another site's page; the API can list folders and start jobs."""
+        come from another site's page; the API can list folders and start jobs. The Netflix calls come
+        from the browser extension's background page, so those also accept its origin."""
         host = self.headers.get("Host", "").rsplit(":", 1)[0]
         origin = self.headers.get("Origin")
-        ok = host in ("127.0.0.1", "localhost") and (origin is None or urlparse(origin).hostname in ("127.0.0.1", "localhost"))
+        ok = host in ("127.0.0.1", "localhost") and (origin is None or urlparse(origin).hostname in ("127.0.0.1", "localhost")
+                                                     or extension and origin == EXTENSION_ORIGIN)
         if not ok:
             self.send_bytes(b"forbidden", "text/plain", 403)
         return ok
@@ -746,7 +753,41 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, obj, status=200):
         self.send_bytes(json.dumps(obj, ensure_ascii=False).encode(), "application/json", status)
 
+    def netflix_api(self):
+        """Netflix mode: the extension registers an episode's subtitles (open), then keeps saying which
+        lines it is about to need and collects the ones that are ready (sync)."""
+        if not self.local_only(extension=True):
+            return
+        if self.path not in ("/api/netflix/open", "/api/netflix/sync") or NETFLIX is None:
+            return self.send_bytes(b"not found", "text/plain", 404)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_NETFLIX_BODY:
+                self.close_connection = True  # the body is left unread
+                return self.send_json({"error": "too large"}, 413)
+            body = json.loads(self.rfile.read(length))
+            vid = body["id"]
+            if not isinstance(vid, str) or not re.fullmatch(r"\d{1,20}", vid):  # it names a folder
+                raise ValueError(vid)
+            if self.path == "/api/netflix/open":
+                title, en, zh = body.get("title") or "", body["en"], body.get("zh")
+                if not isinstance(title, str) or not isinstance(en, str) or not (zh is None or isinstance(zh, str)):
+                    raise ValueError("types")
+                reply = NETFLIX.open(vid, title, en, zh)
+            else:
+                span = [body[k] for k in ("start", "end", "since")]
+                if any(type(n) is not int for n in span):
+                    raise ValueError("types")
+                reply = NETFLIX.sync(vid, *span)
+                if reply is None:  # never opened, or opened before this folder was deleted: the page opens it again
+                    return self.send_json({"error": "unknown"}, 404)
+        except (ValueError, KeyError, TypeError):
+            return self.send_json({"error": "bad request"}, 400)
+        self.send_json(reply)
+
     def do_POST(self):
+        if self.path.startswith("/api/netflix/"):
+            return self.netflix_api()
         if not self.local_only():
             return
         if self.path not in ("/api/add", "/api/delete", "/api/release", "/api/cancel", "/api/retry") or self.headers.get("Content-Type") != "application/json":
@@ -852,7 +893,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def cmd_serve(a):
+    global NETFLIX
     DATA.mkdir(exist_ok=True)
+    NETFLIX = netflix.Store(DATA)
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     for _ in range(max(1, a.parallel)):  # each worker takes the next queued video
         threading.Thread(target=job_worker, daemon=True).start()
