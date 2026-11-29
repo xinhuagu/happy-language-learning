@@ -67,21 +67,29 @@ def check(url):
     return {"ok": True, "state": "done" if done else "none"}
 
 
+def ensure_server():
+    """Make sure the player server is running, starting it when it is not."""
+    state = server_state()
+    if state == "other":
+        return {"ok": False, "error": "port busy"}
+    if state == "up":
+        return {"ok": True, "started": False}
+    start_server()
+    deadline = time.time() + 40
+    while server_state() != "up":
+        if time.time() > deadline:
+            return {"ok": False, "error": "start failed"}
+        time.sleep(0.3)
+    return {"ok": True, "started": True}
+
+
 def handle(msg):
     if "check" in msg:
         return check(str(msg["check"]))
-    url = msg.get("url")
-    state, started = server_state(), False
-    if state == "other":
-        return {"ok": False, "error": "port busy"}
-    if state == "down":
-        start_server()
-        started = True
-        deadline = time.time() + 40
-        while server_state() != "up":
-            if time.time() > deadline:
-                return {"ok": False, "error": "start failed"}
-            time.sleep(0.3)
+    server = ensure_server()
+    if "ensure" in msg or not server["ok"]:  # Netflix mode only needs the server; it talks to it directly
+        return server
+    url, started = msg.get("url"), server["started"]
     req = urllib.request.Request(f"{BASE}/api/add", json.dumps({"url": url}).encode(),
                                  {"Content-Type": "application/json"})
     try:
