@@ -21,6 +21,7 @@ def server(tmp_path, monkeypatch):
         return {i: {"i": i, "zh": f"译{i}", "items": []} for i in range(start, start + count)}
 
     monkeypatch.setattr(hel, "NETFLIX", netflix.Store(tmp_path, annotate=fake, run=lambda fn: fn()))
+    monkeypatch.setattr(hel, "FEEDBACK", netflix.Feedback(tmp_path / "word-feedback.json"))
     srv = ThreadingHTTPServer(("127.0.0.1", 0), hel.Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     BASE[:] = [f"http://127.0.0.1:{srv.server_address[1]}"]
@@ -72,3 +73,14 @@ def test_bad_requests(server):
     assert post("/api/netflix/sync", {"id": "1", "start": "a", "end": 1, "since": 0}, origin=EXT)[0] == 400
     assert post_raw("/api/netflix/open", b"{", origin=EXT)[0] == 400
     assert post_raw("/api/netflix/open", b"x", origin=EXT, content_length=9 * 2**20)[0] == 413
+
+
+def test_votes(server):
+    vote = {"head": "Call off", "vote": "up", "pos": "phr. v.", "zh": "x", "id": "123"}
+    assert post("/api/netflix/vote", vote, origin=EXT) == (200, {"votes": {"call off": "up"}})
+    s, r = post("/api/netflix/open", {"id": "123", "title": "T", "en": ttml(3), "zh": None}, origin=EXT)
+    assert r["votes"] == {"call off": "up"}                                   # shown again in every later episode
+    assert post("/api/netflix/vote", {"head": "call off", "vote": None}, origin=EXT) == (200, {"votes": {}})
+    assert post("/api/netflix/vote", {"head": "x", "vote": "sideways"}, origin=EXT) == (400, {"error": "bad request"})
+    assert post("/api/netflix/vote", {"vote": "up"}, origin=EXT)[0] == 400
+    assert post("/api/netflix/vote", {"head": "x", "vote": "up"}, origin="https://www.netflix.com")[0] == 403

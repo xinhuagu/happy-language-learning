@@ -34,6 +34,7 @@
   let run = null;            // state of the round for that episode
   let token = 0;             // bumped to disown whatever an earlier round is still waiting for
   const told = new Set();    // episodes whose failure has been announced
+  let votes = {};            // the viewer's marks on words, by lower-case word; the same for every episode
 
   const watching = () => location.pathname.startsWith("/watch/");
   const now = () => document.querySelector("video")?.currentTime ?? 0;
@@ -87,6 +88,8 @@
     document.documentElement.classList.add("hel-on");
     HELOverlay.mount(box);
     HELOverlay.setFlags({ zh: !prefs.nozh, panel: !prefs.nopanel });
+    votes = opened.data.votes || {};
+    HELOverlay.setVotes(votes, onVote);
     HELOverlay.setIndex(r.cues, r.lines, r.index, onEntry);
     const frame = () => {
       if (run !== r) return;
@@ -140,6 +143,25 @@
     if (!run) return;
     const hit = HELCore.nextOccurrence(run.index.occ[ei], run.cues, now());
     if (hit) seek(run.cues[hit.c].s, true);
+  }
+
+  // The viewer marked a word: worth learning ("up") or too easy ("down"); the same mark again takes it
+  // back. Shown at once, then stored by the server, which keeps one mark per word for all episodes.
+  async function onVote(ei, kind) {
+    if (!run) return;
+    const en = run.index.entries[ei], key = en.head.toLowerCase(), before = votes[key];
+    const vote = HELCore.toggleVote(before, kind);
+    const show = v => {
+      votes = { ...votes };
+      if (v) votes[key] = v;
+      else delete votes[key];
+      HELOverlay.setVotes(votes, onVote);
+    };
+    show(vote);
+    const res = await api("/api/netflix/vote", { id: run.id, head: en.head, vote, pos: en.pos, zh: en.zh });
+    if (res.ok && res.status === 200) return;
+    show(before);
+    HELOverlay.toast("这次没记上，请稍后再点一次");
   }
 
   function toggle() {

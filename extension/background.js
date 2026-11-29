@@ -125,7 +125,7 @@ async function add(tab, raw) {
 
 // ---- Netflix mode: the content script on netflix.com reaches the local server through here, because a
 // page on another site may not call 127.0.0.1 itself.
-const NETFLIX_API = ["/api/netflix/open", "/api/netflix/sync"];
+const NETFLIX_API = ["/api/netflix/open", "/api/netflix/sync", "/api/netflix/vote"];
 
 async function callServer(path, body) {
   const res = await fetch(PLAYER.slice(0, -1) + path, {

@@ -75,3 +75,10 @@ test("keys are left alone while typing or with modifiers", () => {             /
   assert.equal(k(" "), null);
   assert.equal(k("ArrowLeft"), null);
 });
+
+test("clicking a mark sets it, clicking the same one again takes it back", () => {
+  assert.equal(C.toggleVote(undefined, "up"), "up");
+  assert.equal(C.toggleVote("up", "up"), null);
+  assert.equal(C.toggleVote("up", "down"), "down");
+  assert.equal(C.toggleVote("down", "down"), null);
+});

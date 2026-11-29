@@ -8,6 +8,27 @@
     return e;
   };
 
+  // one thumb for both marks: the "too easy" button shows it turned upside down (Material "thumb up", Apache 2.0)
+  const THUMB = "M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z";
+  const VOTES = [["up", "生词，挑得对"], ["down", "太简单"]];
+
+  function voteButton(kind, title, ei) {
+    const b = el("button", "hel-vote hel-vote-" + kind);
+    b.type = "button";
+    b.title = title;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    path.setAttribute("d", THUMB);
+    svg.append(path);
+    b.append(svg);
+    b.addEventListener("click", e => {
+      e.stopPropagation();  // not a click on the entry: that would jump to its example
+      if (marks.onVote) marks.onVote(ei, kind);
+    });
+    return b;
+  }
+
+  let marks = { votes: {}, onVote: null };
   let root = null, parts = null, rows = [];
   let data = { cues: [], lines: {}, index: { entries: [], hits: [], occ: [] }, onEntryClick: null };
   let shown = { cue: -2, hit: -2 };
@@ -42,14 +63,17 @@
     parts.list.textContent = "";
     rows = index.entries.map((en, ei) => {
       const row = el("div", "hel-entry"), top = el("div", "hel-row"), dots = el("div", "hel-dots");
-      top.append(el("span", "hel-head", en.head), el("span", "hel-times", "×" + en.count));
+      const votes = el("span", "hel-votes"), buttons = {};
+      for (const [kind, title] of VOTES) votes.append(buttons[kind] = voteButton(kind, title, ei));
+      top.append(el("span", "hel-head", en.head), votes, el("span", "hel-times", "×" + en.count));
       if (en.count <= 8) for (let k = 0; k < en.count; k++) dots.append(el("i"));
       const mean = el("div", "hel-mean", en.zh);
       row.append(top, el("div", "hel-ipa", [en.pos, en.ipa].filter(Boolean).join(" ")), dots, mean);
       row.addEventListener("click", () => data.onEntryClick && data.onEntryClick(ei));
       parts.list.append(row);
-      return { row, dots: [...dots.children], mean };
+      return { row, dots: [...dots.children], mean, buttons, key: en.head.toLowerCase() };
     });
+    showVotes();
     parts.total.textContent = `本集已标注 ${index.entries.length} 个词`;
     const { cue, hit } = shown;
     shown = { cue: -2, hit: -2 };
@@ -96,6 +120,17 @@
     }
   }
 
+  // The viewer's marks, by lower-case word. An unmarked thumb is an outline; a set one is filled in.
+  function setVotes(votes, onVote) {
+    marks = { votes: votes || {}, onVote };
+    showVotes();
+  }
+
+  function showVotes() {
+    for (const r of rows)
+      for (const [kind] of VOTES) r.buttons[kind].classList.toggle("hel-set", marks.votes[r.key] === kind);
+  }
+
   function setNote(text) {
     if (root) parts.note.textContent = text || "";
   }
@@ -126,5 +161,5 @@
     shown = { cue: -2, hit: -2 };
   }
 
-  globalThis.HELOverlay = { mount, setIndex, update, setNote, setFlags, toast, destroy, root: () => root };
+  globalThis.HELOverlay = { mount, setIndex, setVotes, update, setNote, setFlags, toast, destroy, root: () => root };
 })();

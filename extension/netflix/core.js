@@ -111,8 +111,14 @@
     return KEYS[e.key.toLowerCase()] || null;
   }
 
+  // The viewer's mark on a word after clicking `clicked` ("up": worth learning, "down": too easy):
+  // clicking the mark that is already set takes it back.
+  function toggleVote(current, clicked) {
+    return current === clicked ? null : clicked;
+  }
+
   const HELCore = { lastAtOrBefore, pickTracks, chooseCapture, latestCapture, restoreTarget, cueAt, wantRange, jumpTarget,
-                    zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey };
+                    zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote };
   globalThis.HELCore = HELCore;
   if (typeof module !== "undefined") module.exports = HELCore;
 })();

@@ -36,6 +36,14 @@ const arrive = (from, to) => {   // a batch of annotated lines comes in
   HELOverlay.setIndex(cues, lines, index, ei => console.log("clicked", index.entries[ei].head));
   HELOverlay.setNote(null);
 };
+let votes = { "weigh in": "up", "pull off": "down" };   // two marks set, the rest left as outlines
+const onVote = (ei, kind) => {
+  const key = index.entries[ei].head.toLowerCase(), vote = HELCore.toggleVote(votes[key], kind);
+  votes = { ...votes };
+  if (vote) votes[key] = vote; else delete votes[key];
+  HELOverlay.setVotes(votes, onVote);
+};
+HELOverlay.setVotes(votes, onVote);
 HELOverlay.mount(document.getElementById("player"));
 HELOverlay.setIndex(cues, lines, index, null);
 HELOverlay.setNote("准备中…");

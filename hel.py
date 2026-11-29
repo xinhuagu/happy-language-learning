@@ -683,6 +683,7 @@ def job_worker():
 
 
 NETFLIX = None  # netflix.Store while the server runs
+FEEDBACK = None  # netflix.Feedback while the server runs
 EXTENSION_ORIGIN = "chrome-extension://ejplffnkhjbhhckfgadbaknkpdapknmp"  # fixed by "key" in extension/manifest.json
 MAX_NETFLIX_BODY = 8 * 2**20  # two subtitle files of a long film come to well under 1 MB
 
@@ -758,7 +759,7 @@ class Handler(BaseHTTPRequestHandler):
         lines it is about to need and collects the ones that are ready (sync)."""
         if not self.local_only(extension=True):
             return
-        if self.path not in ("/api/netflix/open", "/api/netflix/sync") or NETFLIX is None:
+        if self.path not in ("/api/netflix/open", "/api/netflix/sync", "/api/netflix/vote") or NETFLIX is None or FEEDBACK is None:
             return self.send_bytes(b"not found", "text/plain", 404)
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -766,14 +767,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True  # the body is left unread
                 return self.send_json({"error": "too large"}, 413)
             body = json.loads(self.rfile.read(length))
-            vid = body["id"]
-            if not isinstance(vid, str) or not re.fullmatch(r"\d{1,20}", vid):  # it names a folder
-                raise ValueError(vid)
-            if self.path == "/api/netflix/open":
+            vid = body.get("id", "")
+            if not isinstance(vid, str) or not re.fullmatch(r"\d{1,20}", vid) and (vid or self.path != "/api/netflix/vote"):
+                raise ValueError(vid)  # it names a folder; only a vote may come without one
+            if self.path == "/api/netflix/vote":
+                # the viewer marked a word in the list: worth learning ("up"), too easy ("down"), or took the mark back
+                FEEDBACK.set(body["head"], body["vote"], body.get("pos"), body.get("zh"), f"nf-{vid}" if vid else "")
+                reply = {"votes": FEEDBACK.votes()}
+            elif self.path == "/api/netflix/open":
                 title, en, zh = body.get("title") or "", body["en"], body.get("zh")
                 if not isinstance(title, str) or not isinstance(en, str) or not (zh is None or isinstance(zh, str)):
                     raise ValueError("types")
-                reply = NETFLIX.open(vid, title, en, zh)
+                reply = dict(NETFLIX.open(vid, title, en, zh), votes=FEEDBACK.votes())
             else:
                 span = [body[k] for k in ("start", "end", "since")]
                 if any(type(n) is not int for n in span):
@@ -893,9 +898,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def cmd_serve(a):
-    global NETFLIX
+    global NETFLIX, FEEDBACK
     DATA.mkdir(exist_ok=True)
     NETFLIX = netflix.Store(DATA)
+    FEEDBACK = netflix.Feedback(DATA / "word-feedback.json")
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     for _ in range(max(1, a.parallel)):  # each worker takes the next queued video
         threading.Thread(target=job_worker, daemon=True).start()

@@ -285,3 +285,38 @@ class Store:
                 items.append({"a": span[0], "b": span[1], "head": head, "pos": str(it.get("pos") or ""),
                               "ipa": str(it.get("ipa") or ""), "zh": str(it.get("zh") or "")})
         return {"i": i, "zh": str(ann.get("zh") or ""), "items": sorted(items, key=lambda x: x["a"])}
+
+
+# ---------------------------------------------------------------- what the viewer says about the words picked
+
+class Feedback:
+    """The viewer's marks on word-list entries, one per word, in a single file: "up" (a word worth
+    learning, well picked) or "down" (too easy). Nothing is recorded unless they click. Kept with enough
+    around each word (part of speech, meaning, where it was seen) to judge their level from later."""
+
+    def __init__(self, path, clock=time.time):
+        self.path, self.clock, self.lock = Path(path), clock, threading.Lock()
+        try:
+            self.words = json.loads(self.path.read_text("utf-8"))
+        except (OSError, ValueError):
+            self.words = {}  # no file yet, or one damaged by hand: start empty rather than refuse to run
+        if not isinstance(self.words, dict):
+            self.words = {}
+
+    def votes(self):
+        with self.lock:
+            return {key: w["vote"] for key, w in self.words.items() if isinstance(w, dict) and w.get("vote") in ("up", "down")}
+
+    def set(self, head, vote, pos="", zh="", source=""):
+        """Record `vote` ("up", "down", or None to take a mark back) for the word `head`."""
+        if not isinstance(head, str) or not head.strip() or len(head) > 80 or vote not in ("up", "down", None):
+            raise ValueError("bad vote")
+        key = head.strip().lower()  # the same key the word list groups entries by
+        with self.lock:
+            if vote is None:
+                self.words.pop(key, None)
+            else:
+                self.words[key] = {"head": head.strip(), "vote": vote, "pos": str(pos or ""), "zh": str(zh or ""),
+                                   "source": str(source or ""), "at": int(self.clock())}
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            _write(self.path, self.words)
