@@ -20,10 +20,10 @@ html.hel-on .player-timedtext { display: none !important; }
 #hel-root.hel-panel-on #hel-subs { right: 22vw; }
 #hel-en { font-size: clamp(22px, 3.3vw, 56px); font-weight: 600; line-height: 1.28; text-wrap: balance; }
 #hel-en .hel-hl { color: var(--accent); }
-/* Larger than on the player page (1.55vw there), and a light aqua instead of cream: the viewer asked for
-   the Chinese to stand out on Netflix. A cool colour, so it reads apart from the white English and its
-   orange highlights at a glance. */
-#hel-zh { margin-top: .5em; font-family: var(--zh); font-size: clamp(20px, 2.4vw, 42px); color: #8fe6ff; letter-spacing: .04em; }
+/* Larger and bolder than on the player page (1.55vw, regular, cream there), and in the bright yellow
+   long used for subtitles: the viewer asked for the Chinese to stand out on Netflix (light aqua was
+   tried and turned down). */
+#hel-zh { margin-top: .5em; font-family: var(--zh); font-size: clamp(20px, 2.4vw, 42px); font-weight: 700; color: #ffd75e; letter-spacing: .04em; }
 #hel-root.hel-nozh #hel-zh { display: none; }
 
 /* the shade runs the full height; the list itself stops above the control bar */
