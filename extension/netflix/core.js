@@ -100,7 +100,9 @@
     return hitsOfEntry.find(h => cues[h.c].s > t + 0.05) || hitsOfEntry[0];
   }
 
-  const KEYS = { r: "replay", a: "prev", d: "next", c: "zh", l: "panel", h: "toggle" };
+  // "," and "." mark the word that is lit in the list (worth learning / too easy): two keys side by
+  // side, unshifted, in the same place on a German keyboard as on a US one
+  const KEYS = { r: "replay", a: "prev", d: "next", c: "zh", l: "panel", h: "toggle", ",": "up", ".": "down" };
 
   // What a key press means here, or null to leave it to Netflix: its own shortcuts (space, arrows, F,
   // M, S) are not in the table, and nothing is taken while the viewer types or holds a modifier.

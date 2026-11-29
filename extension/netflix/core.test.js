@@ -82,3 +82,12 @@ test("clicking a mark sets it, clicking the same one again takes it back", () =>
   assert.equal(C.toggleVote("up", "down"), "down");
   assert.equal(C.toggleVote("down", "down"), null);
 });
+
+test("comma and full stop mark the current word", () => {   // neighbours on German and US keyboards alike
+  const k = (key, extra = {}) => C.handlesKey({ key, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: "DIV" }, ...extra });
+  assert.equal(k(","), "up");
+  assert.equal(k("."), "down");
+  assert.equal(k(",", { ctrlKey: true }), null);
+  assert.equal(k(".", { target: { tagName: "INPUT" } }), null);
+  assert.equal(k(";"), null);
+});

@@ -180,7 +180,11 @@
       if (ci >= 0) seek(cues[ci].s, true);
     } else if (what === "prev") seek(HELCore.jumpTarget(cues, t, -1));
     else if (what === "next") seek(HELCore.jumpTarget(cues, t, 1));
-    else {
+    else if (what === "up" || what === "down") {
+      // the same as clicking that thumb on the entry that is lit: the latest highlighted word reached
+      const hit = run.index.hits[HELCore.lastAtOrBefore(run.index.hits, "t", t + 0.05)];
+      if (hit) onVote(hit.e, what);
+    } else {
       if (what === "zh") prefs.nozh = !prefs.nozh;
       else prefs.nopanel = !prefs.nopanel;
       save();
@@ -188,7 +192,7 @@
     }
   }
 
-  // Capture phase, ahead of Netflix: only the six letters of this mode are taken, and only on a watch page.
+  // Capture phase, ahead of Netflix: only the keys of this mode are taken, and only on a watch page.
   window.addEventListener("keydown", e => {
     if (!watching()) return;
     const what = HELCore.handlesKey(e);
