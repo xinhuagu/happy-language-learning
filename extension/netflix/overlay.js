@@ -11,6 +11,7 @@
   // one thumb for both marks: the "too easy" button shows it turned upside down (Material "thumb up", Apache 2.0)
   const THUMB = "M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z";
   const VOTES = [["up", "生词，挑得对"], ["down", "太简单"]];
+  const MAX_DOTS = 8;  // a word that comes up more often gets a "+" after the eighth dot
 
   function voteButton(kind, title, ei) {
     const b = el("button", "hel-vote hel-vote-" + kind);
@@ -65,13 +66,17 @@
       const row = el("div", "hel-entry"), top = el("div", "hel-row"), dots = el("div", "hel-dots");
       const votes = el("span", "hel-votes"), buttons = {};
       for (const [kind, title] of VOTES) votes.append(buttons[kind] = voteButton(kind, title, ei));
-      top.append(el("span", "hel-head", en.head), votes, el("span", "hel-times", "×" + en.count));
-      if (en.count <= 8) for (let k = 0; k < en.count; k++) dots.append(el("i"));
-      const mean = el("div", "hel-mean", en.zh);
-      row.append(top, el("div", "hel-ipa", [en.pos, en.ipa].filter(Boolean).join(" ")), dots, mean);
+      // Top right: one dot per time the word comes up in the episode (filled as they go by), instead of
+      // a "×3" as on the player page. Bottom right: the viewer's marks.
+      for (let k = 0; k < Math.min(en.count, MAX_DOTS); k++) dots.append(el("i"));
+      if (en.count > MAX_DOTS) dots.append(el("b", "", "+"));
+      top.append(el("span", "hel-head", en.head), dots);
+      const mean = el("div", "hel-mean", en.zh), foot = el("div", "hel-foot");
+      foot.append(mean, votes);
+      row.append(top, el("div", "hel-ipa", [en.pos, en.ipa].filter(Boolean).join(" ")), foot);
       row.addEventListener("click", () => data.onEntryClick && data.onEntryClick(ei));
       parts.list.append(row);
-      return { row, dots: [...dots.children], mean, buttons, key: en.head.toLowerCase() };
+      return { row, dots: [...dots.querySelectorAll("i")], mean, buttons, key: en.head.toLowerCase() };
     });
     showVotes();
     parts.total.textContent = `本集已标注 ${index.entries.length} 个词`;
