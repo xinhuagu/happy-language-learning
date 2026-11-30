@@ -1,2 +1,6 @@
 /* Prime Video's own subtitles give way while the overlay is up */
 html.hel-on .atvwebplayersdk-captions-text { display: none !important; }
+
+/* Prime's buttons for subtitles, fullscreen and speed sit in the top right corner, where the word list
+   would cover them: the list starts below that bar */
+#dv-web-player #hel-panel { top: 96px; }
