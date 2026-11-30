@@ -59,7 +59,8 @@
   } catch {}
 
   // The same for XMLHttpRequest, in case the player asks that way somewhere. The address is kept on the
-  // side (not as a property of Prime's object) and open() is passed on exactly as it came.
+  // side (not as a property of Prime's object) and open() is passed on exactly as it came. An object can be
+  // opened again for another address, so the one a finished request was for is read when it finishes.
   try {
     const open = XMLHttpRequest.prototype.open;
     const send = XMLHttpRequest.prototype.send;
@@ -70,11 +71,13 @@
     };
     XMLHttpRequest.prototype.send = function () {
       try {
-        const url = urls.get(this);
-        if (url && wanted(url) && !hooked.has(this)) {
+        const sent = urls.get(this);
+        if (sent && wanted(sent) && !hooked.has(this)) {
           hooked.add(this);
-          this.addEventListener("load", () => {
+          this.addEventListener("load", function () {
             try {
+              const url = urls.get(this);
+              if (!url || !wanted(url)) return;
               const type = this.responseType;
               if (type === "json") keep(url, this.response === null ? null : JSON.stringify(this.response));
               else if (type === "" || type === "text") keep(url, this.responseText);
@@ -172,6 +175,15 @@
     }
   }
 
+  // While an ad plays the player shows its countdown (the same sign site.js looks for); true if in doubt.
+  function adShown() {
+    try {
+      return !!document.querySelector("#dv-web-player .atvwebplayersdk-ad-timer-remaining-time");
+    } catch {
+      return true;
+    }
+  }
+
   async function waitFor(get, ms) {
     const until = Date.now() + ms;
     for (;;) {
@@ -199,9 +211,10 @@
       if (d.cmd === "tracks") reply = await tracks();
       else if (d.cmd === "movie") reply = { ok: true, movieId };
       else if (d.cmd === "seek") {
+        // never while an ad plays (its countdown is shown): the controller does not ask then either
         const pl = player();
         const ms = Number(d.ms);
-        if (pl && Number.isFinite(ms) && ms >= 0) {
+        if (pl && Number.isFinite(ms) && ms >= 0 && !adShown()) {
           pl.video.currentTime = ms / 1000;
           if (d.play) {
             const r = pl.video.play();

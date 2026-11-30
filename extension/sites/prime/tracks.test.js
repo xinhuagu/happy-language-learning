@@ -33,6 +33,9 @@ test("shiftSeconds sums what plays before the first Main item", () => {
   assert.equal(P.shiftSeconds([card, { type: "Card", startMs: 6006, endMs: 10006 }, { type: "Main", startMs: 0, endMs: 5 }]), 10.006);
   assert.equal(P.shiftSeconds([card, { type: "Remote" }, { type: "Main", startMs: 0, endMs: 5 }]), 6.006);
   assert.equal(P.shiftSeconds([card]), 0);
+  // an item that ends before it starts is ignored: the lead is never negative
+  assert.equal(P.shiftSeconds([{ type: "Card", startMs: 6006, endMs: 0 }, { type: "Main", startMs: 0, endMs: 5 }]), 0);
+  assert.equal(P.shiftSeconds([card, { type: "Card", startMs: 9000, endMs: 1000 }, { type: "Main", startMs: 0, endMs: 5 }]), 6.006);
   for (const j of [null, undefined, "x", {}, [null, "x"]]) assert.equal(P.shiftSeconds(j), 0);
 });
 
@@ -53,6 +56,9 @@ test("timeline: the lead before the programme, the breaks between its Main parts
   assert.equal(P.timeline(lost, 3756006), null);
   assert.equal(P.summarize({ vodPlaylistedPlaybackUrls: { result: { playbackUrls: { fullTitleDurationMs: 3756006, intraTitlePlaylist: lost } } } }), null);
   for (const j of [NaN, 0, -5, "x", undefined]) assert.equal(P.timeline(measured, j), null);
+  // a card that ends before it starts adds nothing to the lead (never a negative lead)
+  assert.deepEqual(P.timeline([{ type: "Card", startMs: 6006, endMs: 0 }, ...measured.slice(1)], 3750000),
+    { lead: 0, breaks: [804.637, 1881.421, 2917.456], length: 3750 });
 });
 
 test("summarize reads duration, subtitles and timeline from a reply", () => {
@@ -68,16 +74,16 @@ test("summarize reads duration, subtitles and timeline from a reply", () => {
   for (const j of [null, "x", {}, undefined, 5]) assert.equal(P.summarize(j), null);
 });
 
-test("matchReply picks the reply whose duration fits the video, the latest when several do", () => {
+test("currentTitle picks the reply whose duration fits the video: episode and trailer in either order, the latest when several fit", () => {
   const trailer = { titleId: "a", durationMs: 97000 }, film = { titleId: "b", durationMs: 3756006 };
-  assert.equal(P.matchReply([trailer, film], 3756), film);
-  assert.equal(P.matchReply([film, trailer], 3756), film);
+  assert.equal(P.currentTitle(null, [trailer, film], 3756, false), "b");
+  assert.equal(P.currentTitle(null, [film, trailer], 3756, false), "b");
+  assert.equal(P.currentTitle(null, [trailer, film], 97, false), "a");
   const film2 = { titleId: "c", durationMs: 3756500 };
-  assert.equal(P.matchReply([film, film2], 3756), film2);
-  assert.equal(P.matchReply([trailer], 3756), null);
-  assert.equal(P.matchReply([film, null, "x", { titleId: "d" }], 0), null);
-  assert.equal(P.matchReply(null, 3756), null);
-  assert.equal(P.matchReply([film], NaN), null);
+  assert.equal(P.currentTitle(null, [film, film2], 3756, false), "c");
+  assert.equal(P.currentTitle(null, [trailer], 3756, false), null);
+  assert.equal(P.currentTitle(null, [film, null, "x", { titleId: "d" }], 0, false), null);
+  assert.equal(P.currentTitle(null, [film, null, "x", { titleId: "d" }], 3756, false), "b");
 });
 
 test("titleId takes only a safe titleId parameter", () => {

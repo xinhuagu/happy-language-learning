@@ -19,7 +19,8 @@
 //    must come within the time this file waits (45 s for tracks, 3 s for the others), or it counts as lost.
 //      cmd "tracks"            -> { ok: true, movieId, title, en, zh, timeline }   en and zh are the subtitle files
 //                                 as text (TTML), zh may be null; title may be "". timeline is optional; without
-//                                 it (or when it is not usable, see HELCore.timeline) video time is subtitle time.
+//                                 it video time is subtitle time; one that is sent but is not usable (see
+//                                 HELCore.timeline) fails the episode, as when the files cannot be had.
 //                                 It is { lead, breaks, length } in seconds: lead = video time before the
 //                                 programme starts; breaks = programme times, ascending, where an interruption
 //                                 may be spliced into the video while it plays (the video's duration grows by
@@ -73,14 +74,16 @@
   const voting = new Set();  // words with a mark on its way to the server
   let votes = {};            // the viewer's marks on words, by lower-case word; the same for every episode
 
-  // per title, the interruptions found spliced into its video so far (see HELCore.noteDuration); kept
-  // across switching the mode off and on, for the latest few titles
+  // per title, the interruptions found spliced into its video so far (see HELCore.noteDuration), with the
+  // list of breaks they were recorded against; kept across switching the mode off and on, for the latest
+  // few titles
   const spliced = new Map();
-  function keepSpliced(id, s) {
+  function keepSpliced(id, breaks, s) {
     spliced.delete(id);
-    spliced.set(id, s);
+    spliced.set(id, { breaks, s });
     while (spliced.size > 4) spliced.delete(spliced.keys().next().value);
   }
+  const splicedOf = id => spliced.get(id)?.s || {};
 
   const watching = () => HELSite.watching();
   const interrupted = () => {
@@ -97,11 +100,11 @@
     if (!run) return t;
     if (run.fresh && run.desc && Number.isFinite(v?.duration)) {
       run.fresh = false;
-      if (Math.abs(v.duration - run.desc.length) < 5) keepSpliced(run.id, {});
+      if (Math.abs(v.duration - run.desc.length) < 5) keepSpliced(run.id, run.desc.breaks, {});
     }
-    const before = spliced.get(run.id) || {};
+    const before = splicedOf(run.id);
     const after = HELCore.noteDuration(run.desc, before, v?.duration, t);
-    if (after !== before) keepSpliced(run.id, after);
+    if (after !== before) keepSpliced(run.id, run.desc ? run.desc.breaks : null, after);
     const c = HELCore.contentTime(run.desc, after, t);
     return c === null || interrupted() ? null : c;
   }
@@ -121,7 +124,7 @@
       }
       return;
     }
-    page("seek", { ms: HELCore.videoTime(run.desc, spliced.get(run.id), seconds) * 1000, play: !!play }, 3000);
+    page("seek", { ms: HELCore.videoTime(run.desc, splicedOf(run.id), seconds) * 1000, play: !!play }, 3000);
   }
 
   function stop() {
@@ -159,14 +162,19 @@
     if (my !== token) return;
     if (!tr.ok) return fail(id, tr.error === "no-english");  // nothing to learn from: stay out of the way, silently
     if (tr.movieId !== id) return;                           // it moved on meanwhile; that episode gets its own round
+    // a timeline the site sent but that cannot be used: the clock and the seeks would go wrong, so not at all
+    const desc = tr.timeline === undefined ? null : HELCore.timeline(tr.timeline);
+    if (tr.timeline !== undefined && !desc) return fail(id);
     const body = { site: HELSite.site, id, title: tr.title, en: tr.en, zh: tr.zh };
     const opened = await api("/api/stream/open", body);
     if (my !== token) return;
     const box = container();
     if (!opened.ok || opened.status !== 200 || !box) return fail(id);
 
-    keepSpliced(id, spliced.get(id) || {});
-    const r = run = { id, body, desc: HELCore.timeline(tr.timeline), cues: opened.data.cues, lines: {}, seq: opened.data.seq,
+    // what was remembered for the title holds only for the same list of breaks
+    const breaks = desc ? desc.breaks : null, kept = spliced.get(id);
+    keepSpliced(id, breaks, kept && HELCore.sameBreaks(kept.breaks, breaks) ? kept.s : {});
+    const r = run = { id, body, desc, cues: opened.data.cues, lines: {}, seq: opened.data.seq,
                       range: [0, 0], last: -Infinity, fresh: true, misses: 0, busy: false };
     HELCore.mergeLines(r.lines, opened.data.lines);
     r.index = HELCore.buildIndex(r.cues, r.lines);
@@ -327,7 +335,7 @@
       // DEV ONLY (removed before release): lets a script in the page drive the extension while it is built
       if (d.cmd === "api") window.postMessage({ hel: "dev-result", result: await api(d.path, d.body) }, location.origin);
       else if (d.cmd === "reload") chrome.runtime.sendMessage({ hel: "reload" }).catch(() => {});
-      else if (d.cmd === "state") window.postMessage({ hel: "dev-result", result: { movieId, target, prefs, running: !!run, seq: run?.seq, spliced: run && spliced.get(run.id), lines: run && Object.keys(run.lines).length, cues: run?.cues.length } }, location.origin);
+      else if (d.cmd === "state") window.postMessage({ hel: "dev-result", result: { movieId, target, prefs, running: !!run, seq: run?.seq, spliced: run && splicedOf(run.id), lines: run && Object.keys(run.lines).length, cues: run?.cues.length } }, location.origin);
     }
   });
 

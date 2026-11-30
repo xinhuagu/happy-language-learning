@@ -179,3 +179,14 @@ test("timeline cleans a description, anything unusable is no description", () =>
   assert.equal(C.videoTime("x", null, 12), 12);
   assert.equal(C.sameStretch({}, 1, 2), true);
 });
+
+test("sameBreaks: remembered interruptions hold only for the list of breaks they were recorded against", () => {
+  assert.equal(C.sameBreaks([804.637, 1881.421, 2917.456], [804.637, 1881.421, 2917.456]), true);
+  assert.equal(C.sameBreaks([804.637, 1881.421, 2917.456], [1881.421, 2917.456]), false);   // a passed break left out
+  assert.equal(C.sameBreaks([804.637, 1881.421], [804.637, 1900]), false);
+  assert.equal(C.sameBreaks([], []), true);
+  assert.equal(C.sameBreaks(null, null), true);   // no timeline either time
+  assert.equal(C.sameBreaks(null, []), true);
+  assert.equal(C.sameBreaks(null, [10]), false);
+  for (const j of [undefined, "x", 5, {}]) assert.equal(C.sameBreaks(j, [10]), false);
+});

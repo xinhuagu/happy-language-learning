@@ -18,15 +18,17 @@
     };
   }
 
-  // Subtitle times count from the start of the main feature; the player's clock also counts the cards
-  // and ads before it. This is how far the clock is ahead of the subtitles.
+  // The lead of the timeline: subtitle times count from the start of the programme, the video's clock also
+  // counts what plays before its first Main item (a logo Card; a Remote item has no times and takes no
+  // video time until it is spliced in, which timeline() places as a break). An item that ends before it
+  // starts is ignored, so the lead is never negative.
   function shiftSeconds(playlist) {
     if (!Array.isArray(playlist)) return 0;
     const main = playlist.findIndex(i => isObj(i) && i.type === "Main");
     if (main < 0) return 0;
     let ms = 0;
     for (const i of playlist.slice(0, main)) {
-      if (isObj(i) && Number.isFinite(i.startMs) && Number.isFinite(i.endMs)) ms += i.endMs - i.startMs;
+      if (isObj(i) && Number.isFinite(i.startMs) && Number.isFinite(i.endMs) && i.endMs >= i.startMs) ms += i.endMs - i.startMs;
     }
     return ms / 1000;
   }
@@ -61,13 +63,6 @@
     const line = timeline(urls.intraTitlePlaylist, urls.fullTitleDurationMs);
     if (!line) return null;
     return { durationMs: urls.fullTitleDurationMs, subtitles: Array.isArray(list) ? list : [], timeline: line };
-  }
-
-  // A page can ask for several titles (a trailer next to the film). The reply of the video that plays is
-  // the one with its length; when several fit, the newest.
-  function matchReply(seen, videoSeconds) {
-    if (!Array.isArray(seen) || !Number.isFinite(videoSeconds) || videoSeconds <= 0) return null;
-    return seen.filter(e => isObj(e) && Number.isFinite(e.durationMs) && Math.abs(e.durationMs / 1000 - videoSeconds) <= 1.5).pop() || null;
   }
 
   // Which title is playing. A page can ask for several titles (a trailer next to the film, a prefetched
@@ -122,7 +117,7 @@
     return documentTitle.replace(/^Watch /, "").replace(/ \| Prime Video$/, "").trim();
   }
 
-  const HELPrime = { pickSubtitles, shiftSeconds, timeline, summarize, matchReply, currentTitle, sameSource, titleReply, titleId, titleFromDocument };
+  const HELPrime = { pickSubtitles, shiftSeconds, timeline, summarize, currentTitle, sameSource, titleReply, titleId, titleFromDocument };
   globalThis.HELPrime = HELPrime;
   if (typeof module !== "undefined") module.exports = HELPrime;
 })();

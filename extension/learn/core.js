@@ -29,6 +29,15 @@
     return { lead, breaks: [...desc.breaks].sort((a, b) => a - b), length };
   }
 
+  // Whether a spliced state recorded against the breaks `a` still holds for the breaks `b`: it is keyed by
+  // the index of a break, so only when the lists are the same (a later reply for the same title can list
+  // fewer, the ones already passed left out). Both are lists of a cleaned timeline (null: no timeline, none).
+  function sameBreaks(a, b) {
+    const list = x => (x === null ? [] : x);
+    a = list(a); b = list(b);
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
+  }
+
   // the usable entries of a spliced state, as an array by break (0 where there is none)
   function splicedList(desc, spliced) {
     const s = spliced !== null && typeof spliced === "object" ? spliced : {};
@@ -187,7 +196,7 @@
     return current === clicked ? null : clicked;
   }
 
-  const HELCore = { timeline, noteDuration, contentTime, videoTime, sameStretch, lastAtOrBefore, cueAt, wantRange, jumpTarget,
+  const HELCore = { timeline, sameBreaks, noteDuration, contentTime, videoTime, sameStretch, lastAtOrBefore, cueAt, wantRange, jumpTarget,
                     zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote, wordKey };
   globalThis.HELCore = HELCore;
   if (typeof module !== "undefined") module.exports = HELCore;
