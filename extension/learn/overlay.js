@@ -76,7 +76,7 @@
       row.append(top, el("div", "hel-ipa", [en.pos, en.ipa].filter(Boolean).join(" ")), foot);
       row.addEventListener("click", () => data.onEntryClick && data.onEntryClick(ei));
       parts.list.append(row);
-      return { row, dots: [...dots.querySelectorAll("i")], mean, buttons, key: en.head.toLowerCase() };
+      return { row, dots: [...dots.querySelectorAll("i")], mean, buttons, key: HELCore.wordKey(en.head) };
     });
     showVotes();
     parts.total.textContent = `本集已标注 ${index.entries.length} 个词`;

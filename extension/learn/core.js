@@ -51,7 +51,7 @@
     found.sort((x, y) => x.t - y.t || x.c - y.c);
     const entries = [], index = new Map(), hits = [];
     for (const { t, c, it } of found) {
-      const key = it.head.toLowerCase();
+      const key = wordKey(it.head);
       if (!index.has(key)) {
         index.set(key, entries.length);
         entries.push({ head: it.head, pos: it.pos, ipa: it.ipa, zh: it.zh, count: 0 });
@@ -85,12 +85,17 @@
 
   // The viewer's mark on a word after clicking `clicked` ("up": worth learning, "down": too easy):
   // clicking the mark that is already set takes it back.
+  // the one definition of which words are the same word: marks are kept under this key
+  function wordKey(head) {
+    return String(head).trim().toLowerCase();
+  }
+
   function toggleVote(current, clicked) {
     return current === clicked ? null : clicked;
   }
 
   const HELCore = { lastAtOrBefore, cueAt, wantRange, jumpTarget,
-                    zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote };
+                    zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote, wordKey };
   globalThis.HELCore = HELCore;
   if (typeof module !== "undefined") module.exports = HELCore;
 })();

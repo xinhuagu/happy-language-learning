@@ -72,7 +72,7 @@ def test_done_lines_are_never_asked_again(tmp_path):                      # spec
     assert jobs2 == [] and calls2 == []
 
 
-def test_new_range_replaces_queue(tmp_path):                             # Review Focus 4
+def test_new_range_replaces_queue(tmp_path):
     st, calls, jobs = make(tmp_path, workers=1)
     st.open("nf", "123", "T", ttml(300), None)
     st.sync("nf", "123", 0, 100, 0)
@@ -81,7 +81,7 @@ def test_new_range_replaces_queue(tmp_path):                             # Revie
     assert calls == [(0, 12), (200, 12), (212, 30), (242, 18)]
 
 
-def test_in_flight_never_exceeds_workers(tmp_path):                      # Review Focus 4
+def test_in_flight_never_exceeds_workers(tmp_path):
     st, _, jobs = make(tmp_path)
     st.open("nf", "123", "T", ttml(300), None)
     for start in (0, 100, 200, 50):
@@ -98,7 +98,7 @@ def test_sync_returns_only_newer_lines(tmp_path):
     assert r["seq"] == 12 and len(r["lines"]) == 12 and st.sync("nf", "123", 0, 100, 12)["lines"] == []
 
 
-def test_since_ahead_of_seq_returns_everything(tmp_path):                # Review Focus 3
+def test_since_ahead_of_seq_returns_everything(tmp_path):
     st, _, jobs = make(tmp_path)
     st.open("nf", "123", "T", ttml(20), None)
     st.sync("nf", "123", 0, 20, 0)
@@ -106,7 +106,7 @@ def test_since_ahead_of_seq_returns_everything(tmp_path):                # Revie
     assert len(st.sync("nf", "123", 0, 20, 9999)["lines"]) == 20
 
 
-def test_loads_from_disk_after_restart(tmp_path):                        # Review Focus 3
+def test_loads_from_disk_after_restart(tmp_path):
     st, _, jobs = make(tmp_path)
     st.open("nf", "123", "T", ttml(20), None)
     st.sync("nf", "123", 0, 20, 0)

@@ -37,7 +37,7 @@ test("buildIndex orders entries by first appearance and counts occurrences", () 
   assert.equal(C.zhFor(cues[1], undefined), "原1");
 });
 
-test("keys are left alone while typing or with modifiers", () => {             // Review Focus 5
+test("keys are left alone while typing or with modifiers", () => {
   const k = (key, extra = {}) => C.handlesKey({ key, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: "DIV" }, ...extra });
   assert.deepEqual(["r", "A", "d", "c", "L", "h"].map(x => k(x)), ["replay", "prev", "next", "zh", "panel", "toggle"]);
   assert.equal(k("r", { ctrlKey: true }), null);
@@ -61,4 +61,12 @@ test("comma and full stop mark the current word", () => {   // neighbours on Ger
   assert.equal(k(",", { ctrlKey: true }), null);
   assert.equal(k(".", { target: { tagName: "INPUT" } }), null);
   assert.equal(k(";"), null);
+});
+
+test("wordKey is one definition of a word's key; buildIndex groups by it", () => {
+  assert.equal(C.wordKey("  Run Late "), "run late");
+  const lines = { 0: { zh: "", items: [{ a: 0, b: 0, head: "Fancy ", pos: "adj.", ipa: "", zh: "花哨" }, { a: 1, b: 1, head: "fancy", pos: "adj.", ipa: "", zh: "花哨" }] } };
+  const { entries } = C.buildIndex(cues, lines);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].count, 2);
 });

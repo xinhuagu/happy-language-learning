@@ -15,7 +15,7 @@ test("pickTracks prefers plain subtitles and Simplified Chinese", () => {
   assert.deepEqual(C.pickTracks([list[0]]), { en: null, zh: null });
 });
 
-test("captures from the previous episode are never chosen", () => {          // Review Focus 1
+test("captures from the previous episode are never chosen", () => {
   const caps = [{ at: 1000, lang: "en", text: "old" }, { at: 60000, lang: "en", text: "new" }, { at: 61000, lang: "en", text: "later" }];
   assert.equal(C.chooseCapture(caps, "en", 65000).text, "new");
   assert.equal(C.chooseCapture(caps, "en", 500000), null);
@@ -24,7 +24,7 @@ test("captures from the previous episode are never chosen", () => {          // 
   assert.equal(C.latestCapture(caps, "en", 61000), null);
 });
 
-test("restoreTarget finds the user's own choice, including off", () => {      // Review Focus 2
+test("restoreTarget finds the user's own choice, including off", () => {
   const none = { isNoneTrack: true, bcp47: null }, cc = { bcp47: "en", rawTrackType: "CLOSEDCAPTIONS" }, zh = { bcp47: "zh-Hans", rawTrackType: "SUBTITLES" };
   assert.equal(C.restoreTarget({ none: true }, [none, cc, zh]), none);
   assert.equal(C.restoreTarget({ bcp47: "zh-Hans", rawTrackType: "SUBTITLES" }, [none, cc, zh]), zh);
