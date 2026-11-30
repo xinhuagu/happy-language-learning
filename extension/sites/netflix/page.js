@@ -62,13 +62,13 @@
   async function title(vp, id) {
     try {
       const md = vp.getVideoMetadata(Number(id));
-      const named = HELCore.titleOf(md && (md._video || md.video), id);
+      const named = HELNetflix.titleOf(md && (md._video || md.video), id);
       if (named) return named;
     } catch {}
     try {
       const res = await fetch(`/nq/website/memberapi/release/metadata?movieid=${encodeURIComponent(id)}`,
                               { credentials: "same-origin", signal: AbortSignal.timeout(4000) });
-      return res.ok ? HELCore.titleOf((await res.json()).video, id) : "";
+      return res.ok ? HELNetflix.titleOf((await res.json()).video, id) : "";
     } catch {
       return "";
     }
@@ -108,7 +108,7 @@
   function putBack(p) {
     try {
       const record = JSON.parse(localStorage.getItem(RESTORE));
-      const back = HELCore.restoreTarget(record, p.getTimedTextTrackList() || []);
+      const back = HELNetflix.restoreTarget(record, p.getTimedTextTrackList() || []);
       const now = p.getTimedTextTrack();
       const done = back && now && (back.isNoneTrack ? now.isNoneTrack : now.trackId === back.trackId);
       localStorage.removeItem(RESTORE);
@@ -125,7 +125,7 @@
     const id = String(p.getMovieId());
     // a record left over means the page went away between "switch" and "switch back" last time
     if (localStorage.getItem(RESTORE)) await putBack(p);
-    const want = HELCore.pickTracks(p.getTimedTextTrackList() || []);
+    const want = HELNetflix.pickTracks(p.getTimedTextTrackList() || []);
     if (!want.en) return { ok: false, error: "no-english" };
     const out = { en: null, zh: null };
     let switched = false;
@@ -133,7 +133,7 @@
       for (const key of ["en", "zh"]) {
         const track = want[key];
         if (!track) continue;
-        let cap = HELCore.chooseCapture(captures, track.bcp47, seenAt);
+        let cap = HELNetflix.chooseCapture(captures, track.bcp47, seenAt);
         if (!cap) {
           // Selecting a track makes the player load it. Netflix remembers the selection as the viewer's
           // preference, so what they had is written down first and put back in `finally`.
@@ -144,8 +144,8 @@
           }
           const asked = Date.now();
           await p.setTimedTextTrack(track);
-          cap = await waitFor(() => HELCore.latestCapture(captures, track.bcp47, asked - 1), 8000)
-            || HELCore.latestCapture(captures, track.bcp47, lastDoneAt)   // loaded ahead of time, while the previous episode played
+          cap = await waitFor(() => HELNetflix.latestCapture(captures, track.bcp47, asked - 1), 8000)
+            || HELNetflix.latestCapture(captures, track.bcp47, lastDoneAt)   // loaded ahead of time, while the previous episode played
             || await refetch(track.bcp47);
         }
         out[key] = cap ? cap.text : null;

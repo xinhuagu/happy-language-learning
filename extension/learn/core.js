@@ -1,41 +1,11 @@
-// Netflix mode: the decisions that need neither the page nor the extension APIs, so they can be loaded
-// in both worlds of the content script and tested with `node --test extension/netflix/`.
+// The decisions of the learning layer that need neither the page nor the extension APIs, so they can be
+// tested with `node --test extension/learn/core.test.js`.
 (() => {
   // index of the last element whose key is <= t, or -1
   function lastAtOrBefore(arr, key, t) {
     let lo = 0, hi = arr.length - 1, ans = -1;
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (arr[mid][key] <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
     return ans;
-  }
-
-  // Which of the player's subtitle tracks to read: English as written for hearing viewers if there is
-  // one (closed captions carry sound descriptions), and Simplified Chinese before Traditional.
-  function pickTracks(list) {
-    const text = (list || []).filter(t => t && !t.isNoneTrack && !t.isForcedNarrative && !t.isImageBased && t.bcp47);
-    const en = text.filter(t => t.bcp47 === "en" || t.bcp47.startsWith("en-"));
-    const zh = text.filter(t => t.bcp47.startsWith("zh"));
-    return {
-      en: en.find(t => t.rawTrackType === "SUBTITLES") || en[0] || null,
-      zh: zh.find(t => t.bcp47 === "zh-Hans") || zh.find(t => t.bcp47 === "zh-Hant") || zh[0] || null,
-    };
-  }
-
-  // A subtitle file the player loaded says its language but not its episode. The one loaded first once
-  // this episode appeared is this episode's; anything older belongs to the one before.
-  function chooseCapture(captures, lang, seenAt) {
-    return captures.find(c => c.lang === lang && c.at >= seenAt - 10000) || null;
-  }
-
-  function latestCapture(captures, lang, after) {
-    return captures.filter(c => c.lang === lang && c.at > after).pop() || null;
-  }
-
-  // The track to put back after reading another one: what the viewer had chosen, "off" included.
-  function restoreTarget(record, list) {
-    if (!record) return null;
-    if (record.none) return list.find(t => t.isNoneTrack) || null;
-    const same = list.filter(t => !t.isNoneTrack && t.bcp47 === record.bcp47);
-    return same.find(t => t.rawTrackType === record.rawTrackType) || same[0] || null;
   }
 
   // the line on screen at time t: it stays a moment after its end, as in the player page
@@ -59,7 +29,7 @@
     return cues[target].s;
   }
 
-  // Chinese for a line: its own translation once there is one, Netflix's subtitle until then
+  // Chinese for a line: its own translation once there is one, the site's own subtitle until then
   function zhFor(cue, line) {
     return line && line.zh ? line.zh : cue.nz;
   }
@@ -104,8 +74,8 @@
   // side, unshifted, in the same place on a German keyboard as on a US one
   const KEYS = { r: "replay", a: "prev", d: "next", c: "zh", l: "panel", h: "toggle", ",": "up", ".": "down" };
 
-  // What a key press means here, or null to leave it to Netflix: its own shortcuts (space, arrows, F,
-  // M, S) are not in the table, and nothing is taken while the viewer types or holds a modifier.
+  // What a key press means here, or null to leave it to the site: its own shortcuts (space, arrows, F,
+  // M, S and the like) are not in the table, and nothing is taken while the viewer types or holds a modifier.
   function handlesKey(e) {
     if (e.ctrlKey || e.altKey || e.metaKey || typeof e.key !== "string") return null;
     const el = e.target || {};
@@ -119,16 +89,7 @@
     return current === clicked ? null : clicked;
   }
 
-  // What is playing, for the translator: "show - episode", or the film's title. `video` is Netflix's
-  // description of a title (not a public format: anything may be missing, and then less is said).
-  function titleOf(video, movieId) {
-    if (!video || typeof video.title !== "string") return "";
-    const seasons = Array.isArray(video.seasons) ? video.seasons : [];
-    const ep = seasons.flatMap(s => (s && Array.isArray(s.episodes) ? s.episodes : [])).find(e => e && String(e.id) === String(movieId));
-    return ep && typeof ep.title === "string" && ep.title && ep.title !== video.title ? `${video.title} - ${ep.title}` : video.title;
-  }
-
-  const HELCore = { titleOf, lastAtOrBefore, pickTracks, chooseCapture, latestCapture, restoreTarget, cueAt, wantRange, jumpTarget,
+  const HELCore = { lastAtOrBefore, cueAt, wantRange, jumpTarget,
                     zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote };
   globalThis.HELCore = HELCore;
   if (typeof module !== "undefined") module.exports = HELCore;

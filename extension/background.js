@@ -123,9 +123,12 @@ async function add(tab, raw) {
   else setTimeout(() => refresh(tab.id), 5000);
 }
 
-// ---- Netflix mode: the content script on netflix.com reaches the local server through here, because a
-// page on another site may not call 127.0.0.1 itself.
-const NETFLIX_API = ["/api/netflix/open", "/api/netflix/sync", "/api/netflix/vote"];
+// ---- Learning layer: the content script on a supported site reaches the local server through here,
+// because a page on another site may not call 127.0.0.1 itself.
+// The sites that have one: where they live, and which of their pages is a page where something plays.
+const SITES = [{ origin: "https://www.netflix.com/", watch: url => url.startsWith("https://www.netflix.com/watch/") }];
+const onSite = url => SITES.some(s => (url ?? "").startsWith(s.origin));
+const STREAM_API = ["/api/stream/open", "/api/stream/sync", "/api/words/vote"];
 
 async function callServer(path, body) {
   const res = await fetch(PLAYER.slice(0, -1) + path, {
@@ -143,7 +146,7 @@ async function callServer(path, body) {
 }
 
 // One call to the server; when nothing answers, have the native host start it and try once more.
-async function netflixApi(path, body) {
+async function serverApi(path, body) {
   try {
     return await callServer(path, body);
   } catch {
@@ -164,19 +167,19 @@ async function netflixApi(path, body) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  const fromNetflix = sender.id === chrome.runtime.id && (sender.tab?.url ?? "").startsWith("https://www.netflix.com/");
-  if (!fromNetflix || !msg) return;
+  const fromSite = sender.id === chrome.runtime.id && onSite(sender.tab?.url);
+  if (!fromSite || !msg) return;
   if (msg.hel === "api") {
-    if (!NETFLIX_API.includes(msg.path)) return sendResponse({ ok: false, error: "bad path" });
-    netflixApi(msg.path, msg.body).then(sendResponse);
+    if (!STREAM_API.includes(msg.path)) return sendResponse({ ok: false, error: "bad path" });
+    serverApi(msg.path, msg.body).then(sendResponse);
     return true; // the answer comes later
   }
   if (msg.hel === "reload") chrome.runtime.reload(); // DEV ONLY (removed before release)
 });
 
-// On a Netflix watch page the button switches Netflix mode on and off; there is no video to add there.
+// On a watch page of a supported site the button switches the overlay on and off; there is no video to add there.
 chrome.action.onClicked.addListener((tab) => {
-  if ((tab.url ?? "").startsWith("https://www.netflix.com/watch/")) {
+  if (SITES.some(s => s.watch(tab.url ?? ""))) {
     chrome.tabs.sendMessage(tab.id, { hel: "toggle" }).catch(() => {});
     return;
   }

@@ -2,10 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Netflix mode overlay demo</title>
+<title>Overlay demo</title>
 <link rel="stylesheet" href="overlay.css">
 <style>
-  /* stands in for the Netflix player: the overlay is drawn over it with made-up lines */
+  /* stands in for a site's player: the overlay is drawn over it with made-up lines */
   html, body { margin: 0; height: 100%; background: #000; }
   #player { position: fixed; inset: 0; background: radial-gradient(circle at 40% 45%, #3a4a5c, #0c0f14 70%); }
 </style>
@@ -20,7 +20,7 @@ const TEXT = ["We should call it off before dawn", "Nobody asked you to weigh in
   "She pulled it off somehow", "That is a long shot at best", "I will not back down now", "They are in over their heads", "Keep it under wraps for me",
   "It was a close call tonight", "You are off the hook this time", "Stop beating around the bush", "We are back to square one", "Cut him some slack today",
   "It rings a bell for me", "Do not get cold feet now", "That was the last straw", "He will come around soon", "Play it by ear tomorrow", "We call it off for good"];
-const cues = TEXT.map((line, i) => { const words = line.split(" "), s = i * 2; return { s, e: s + 1.8, words, wt: words.map((w, k) => s + k * 0.2), nz: "（Netflix 自带中文）第 " + (i + 1) + " 句" }; });
+const cues = TEXT.map((line, i) => { const words = line.split(" "), s = i * 2; return { s, e: s + 1.8, words, wt: words.map((w, k) => s + k * 0.2), nz: "（站点自带中文）第 " + (i + 1) + " 句" }; });
 const ITEMS = { 0: [1, 3, "call off", "phr. v.", "/kɔːl ɔːf/", "取消"], 1: [4, 5, "weigh in", "phr. v.", "/weɪ ɪn/", "发表意见"], 2: [2, 3, "a knack for", "phr.", "/ə næk fɔːr/", "有…的本事"],
   3: [2, 4, "jump to conclusions", "idiom", "/dʒʌmp tə kənˈkluːʒənz/", "妄下结论"], 4: [1, 3, "pull off", "phr. v.", "/pʊl ɔːf/", "办成了"], 5: [3, 4, "a long shot", "idiom", "/ə lɔːŋ ʃɑːt/", "希望渺茫"],
   6: [4, 5, "back down", "phr. v.", "/bæk daʊn/", "让步"], 7: [2, 5, "in over one's head", "idiom", "/ɪn ˈoʊvər wʌnz hed/", "力不从心"], 8: [2, 3, "under wraps", "idiom", "/ˈʌndər ræps/", "保密"],

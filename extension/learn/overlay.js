@@ -1,5 +1,5 @@
-// Netflix mode: draws the subtitle lines and the word list over the player. It only draws what it is
-// given; which line and which word are current is decided by the controller (content.js).
+// Draws the subtitle lines and the word list over the player. It only draws what it is
+// given; which line and which word are current is decided by the controller (controller.js).
 (() => {
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -47,7 +47,7 @@
                 count: mk("span", "hel-count", head), note: mk("div", "hel-note", panel) };
       parts.scroll = mk("div", "hel-scroll", panel);
       parts.list = mk("div", "hel-list", parts.scroll);
-      // Netflix treats a click anywhere on the picture as play/pause, a double click as fullscreen
+      // The site may treat a click anywhere on the picture as play/pause, a double click as fullscreen
       for (const type of ["click", "dblclick", "mousedown", "mouseup", "pointerdown", "pointerup"])
         panel.addEventListener(type, e => e.stopPropagation());
     }

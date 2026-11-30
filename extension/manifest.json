@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Happy English Learning",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "一键把当前页面的视频加入 Happy English Learning；在 Netflix 上显示双语字幕和词表。程序没开会自动启动。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2g1mBgdVVv4dplvESVOq+XKiwxBMh90hebHRa4AmvYiLKbaefvxZvOeCMa20xiTGWkegfOb2rRDOehnFNsB2bTi3ijecZe9N0CYJIhrHszwe/1fEwkZdoXXuj4sHV+pQPaOjkFj+RncY71Ded6XL4wzmK054ZUHQbe5pfxcVVMEiSpETatYBAz3xl1rG6CJ/ouQy7gVLtkhlx0nwKBEgRx4LVdfrr1L7B/0sHfZOmFmMxX/UYPk7DBtGCF8cztiJoWMTyJT8cs1HHj1sADZ7wX8YERE3ngPLhqIjBg9D/oC8LRQmyx/to9TprosONhsz7s/qI7uJ0DJ4AWavOfJtjQIDAQAB",
   "permissions": [
@@ -24,8 +24,8 @@
         "https://www.netflix.com/*"
       ],
       "js": [
-        "netflix/core.js",
-        "netflix/page.js"
+        "sites/netflix/tracks.js",
+        "sites/netflix/page.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
@@ -35,12 +35,14 @@
         "https://www.netflix.com/*"
       ],
       "js": [
-        "netflix/core.js",
-        "netflix/overlay.js",
-        "netflix/content.js"
+        "learn/core.js",
+        "learn/overlay.js",
+        "sites/netflix/site.js",
+        "learn/controller.js"
       ],
       "css": [
-        "netflix/overlay.css"
+        "learn/overlay.css",
+        "sites/netflix/site.css"
       ],
       "run_at": "document_idle"
     }

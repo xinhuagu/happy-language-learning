@@ -1,27 +1,24 @@
-/* Netflix mode: subtitles and word list drawn over the Netflix player. The rules are those of the player
-   page (web/index.html), under #hel-root with a hel- prefix so they cannot meet Netflix's own. */
-
-/* Netflix's own subtitles give way while the overlay is up */
-html.hel-on .player-timedtext { display: none !important; }
+/* Subtitles and word list drawn over the site's player. The rules are those of the player page
+   (web/index.html), under #hel-root with a hel- prefix so they cannot meet the site's own. */
 
 #hel-root {
   --accent: #e0a070;
   --en: "Noto Serif", "Source Serif 4", Georgia, "Times New Roman", serif;
   --zh: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
   position: absolute; inset: 0; z-index: 10; overflow: hidden;
-  pointer-events: none;                  /* clicks go through to Netflix, except on word list entries */
+  pointer-events: none;                  /* clicks go through to the site, except on word list entries */
   color: #f3efe8; font-family: var(--en); text-align: left;
 }
 #hel-root * { box-sizing: border-box; }
 
-/* 16% from the bottom: above Netflix's control bar when it shows */
+/* 16% from the bottom: above the site's control bar when it shows */
 #hel-subs { position: absolute; left: 0; right: 0; bottom: 16%; padding: 0 6%; text-align: center;
             text-shadow: 0 2px 10px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.9); }
 #hel-root.hel-panel-on #hel-subs { right: 22vw; }
 #hel-en { font-size: clamp(22px, 3.3vw, 56px); font-weight: 600; line-height: 1.28; text-wrap: balance; }
 #hel-en .hel-hl { color: var(--accent); }
 /* Larger and bolder than on the player page (1.55vw, regular, cream there), and in the bright yellow
-   long used for subtitles: the viewer asked for the Chinese to stand out on Netflix (light aqua was
+   long used for subtitles: the viewer asked for the Chinese to stand out on the site (light aqua was
    tried and turned down). */
 #hel-zh { margin-top: .5em; font-family: var(--zh); font-size: clamp(20px, 2.4vw, 42px); font-weight: 700; color: #ffd75e; letter-spacing: .04em; }
 #hel-root.hel-nozh #hel-zh { display: none; }

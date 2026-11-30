@@ -1,0 +1,2 @@
+/* Netflix's own subtitles give way while the overlay is up */
+html.hel-on .player-timedtext { display: none !important; }

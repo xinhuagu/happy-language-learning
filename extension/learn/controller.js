@@ -1,13 +1,14 @@
-// Netflix mode, the half that runs as the extension (isolated world): for the episode being watched it
-// gets the subtitles from the page script, registers them with the local Happy English server, draws
+// The controller, the half that runs as the extension (isolated world): for the episode being watched it
+// gets the subtitles from the site's page script, registers them with the local Happy English server, draws
 // the overlay, and keeps asking the server for the lines just ahead of the playhead.
-// Whatever goes wrong, the overlay goes away and Netflix is left as it is without the extension.
+// Whatever goes wrong, the overlay goes away and the site is left as it is without the extension.
+// What is specific to a site (where the player is, what counts as a watch page) comes from HELSite.
 (() => {
   const SYNC_MS = 2000;
   const pending = new Map();
   let nextId = 1;
 
-  // ask the page script (page.js); resolves with its reply, or { ok: false } when none comes
+  // ask the site's page script (page.js); resolves with its reply, or { ok: false } when none comes
   function page(cmd, extra = {}, timeout = 45000) {
     return new Promise(resolve => {
       const id = nextId++;
@@ -26,7 +27,7 @@
     }
   }
 
-  const prefs = { off: false, nozh: false, nopanel: false };   // kept in chrome.storage.local as nf-off, nf-nozh, nf-nopanel
+  const prefs = { off: false, nozh: false, nopanel: false };   // shared by all sites, kept in chrome.storage.local as nf-off, nf-nozh, nf-nopanel
   const save = () => chrome.storage.local.set({ "nf-off": prefs.off, "nf-nozh": prefs.nozh, "nf-nopanel": prefs.nopanel }).catch(() => {});
 
   let movieId = null;        // what the page script says is playing
@@ -36,9 +37,9 @@
   const told = new Set();    // episodes whose failure has been announced
   let votes = {};            // the viewer's marks on words, by lower-case word; the same for every episode
 
-  const watching = () => location.pathname.startsWith("/watch/");
-  const now = () => document.querySelector("video")?.currentTime ?? 0;
-  const container = () => document.querySelector('[data-uia="player"]') || document.querySelector(".watch-video");
+  const watching = () => HELSite.watching();
+  const now = () => HELSite.video()?.currentTime ?? 0;
+  const container = () => HELSite.container();
   const seek = (seconds, play) => page("seek", { ms: seconds * 1000, play: !!play }, 3000);
 
   function stop() {
@@ -49,14 +50,14 @@
       run = null;
     }
     HELOverlay.destroy();
-    document.documentElement.classList.remove("hel-on");  // Netflix's own subtitles show again
+    document.documentElement.classList.remove("hel-on");  // the site's own subtitles show again
   }
 
   function fail(id, quiet) {
     stop();
     if (quiet || told.has(id)) return;
     told.add(id);
-    HELOverlay.toast("Happy English 在这一集用不了，已切回 Netflix 原版字幕");
+    HELOverlay.toast("Happy English 在这一集用不了，已切回原版字幕");
   }
 
   // Start or stop according to what is playing, where, and whether the mode is on. Called whenever any
@@ -76,8 +77,8 @@
     if (my !== token) return;
     if (!tr.ok) return fail(id, tr.error === "no-english");  // nothing to learn from: stay out of the way, silently
     if (tr.movieId !== id) return;                           // it moved on meanwhile; that episode gets its own round
-    const body = { id, title: tr.title, en: tr.en, zh: tr.zh };
-    const opened = await api("/api/netflix/open", body);
+    const body = { site: HELSite.site, id, title: tr.title, en: tr.en, zh: tr.zh };
+    const opened = await api("/api/stream/open", body);
     if (my !== token) return;
     const box = container();
     if (!opened.ok || opened.status !== 200 || !box) return fail(id);
@@ -112,10 +113,10 @@
     r.busy = true;
     try {
       const [start, end] = HELCore.wantRange(r.cues, now());
-      let res = await api("/api/netflix/sync", { id: r.id, start, end, since: r.seq });
+      let res = await api("/api/stream/sync", { site: HELSite.site, id: r.id, start, end, since: r.seq });
       if (run !== r) return;
       if (res.ok && res.status === 404) {   // the server no longer knows this episode: hand it the subtitles again
-        const again = await api("/api/netflix/open", r.body);
+        const again = await api("/api/stream/open", r.body);
         if (run !== r) return;
         res = again.ok && again.status === 200 ? { ok: true, status: 200, data: { ...again.data, error: null } } : { ok: false };
       }
@@ -132,7 +133,7 @@
       }
       const waiting = start < end && !r.lines[start];   // the line on screen has not been annotated yet
       HELOverlay.setNote(res.data.error === "claude" ? "Claude 暂时用不了，稍后自动重试" : waiting ? "准备中…" : null);
-      const box = container();   // Netflix rebuilds parts of its player now and then
+      const box = container();   // the site rebuilds parts of its player now and then
       if (box && !HELOverlay.root()?.isConnected) HELOverlay.mount(box);
     } finally {
       r.busy = false;
@@ -158,7 +159,7 @@
       HELOverlay.setVotes(votes, onVote);
     };
     show(vote);
-    const res = await api("/api/netflix/vote", { id: run.id, head: en.head, vote, pos: en.pos, zh: en.zh });
+    const res = await api("/api/words/vote", { head: en.head, vote, pos: en.pos, zh: en.zh, source: HELSite.site + "-" + run.id });
     if (res.ok && res.status === 200) return;
     show(before);
     HELOverlay.toast("这次没记上，请稍后再点一次");
@@ -192,7 +193,7 @@
     }
   }
 
-  // Capture phase, ahead of Netflix: only the keys of this mode are taken, and only on a watch page.
+  // Capture phase, ahead of the site: only the keys of this mode are taken, and only on a watch page.
   window.addEventListener("keydown", e => {
     if (!watching()) return;
     const what = HELCore.handlesKey(e);
@@ -241,7 +242,7 @@
     const cur = await page("movie", {}, 3000);   // the page script may have announced the episode before this script loaded
     if (cur.ok && movieId === null) movieId = cur.movieId;
     check();
-    // Netflix changes pages without loading them: going from a preview to the watch page of the same
+    // Sites change pages without loading them: going from a preview to the watch page of the same
     // title changes the address but not what is playing, so the address is looked at too.
     setInterval(check, 1000);
   })();
