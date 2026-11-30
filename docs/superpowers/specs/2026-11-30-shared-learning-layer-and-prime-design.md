@@ -68,11 +68,19 @@ Netflix 模式已经能用：看剧时盖一层双语字幕、高亮生词、右
 - 这一轮抓到的 `GetVodPlaybackResources` 回复是预告片的（`fullTitleDurationMs: 97000`，`timedTextUrls` 是错误）；正片的那一次在钩子挂上之前就发出了。所以字幕语言清单、有没有中文、有没有时间偏移的字段，要用在页面加载最开始就挂上的钩子才看得到。
 - 试验中把字幕开关打开过，结束时已关回；使用者在那一集的观看位置从约 1:00 变成了 3:31。
 
-**仍然没有验证的，写 Prime 接入的计划前必须先查清（见 7）**
+**同一天的试验，第二轮（同一集；在页面加载最开始挂钩的临时探针，用完已删）**
 
-- 那 6 秒是不是固定值、从哪里能可靠地得到（回复里的字段，还是拿 Prime 自带字幕的出现时间来校准）；广告时段前后会不会变。
-- 使用者关着字幕、或选了别的语言时，怎样在不改他设置的前提下拿到英文字幕；有没有中文字幕。
-- 自动播下一集时页面怎么变。
+- 详情页一打开，页面就用 `fetch` 请求了两次 `GetVodPlaybackResources`：一次是正片（约 78 KB），一次是预告片（约 16 KB）。**点播放之前就发了**，所以钩子必须在 `document_start` 挂上。
+- 正片的回复里 `timedTextUrls.result.subtitleUrls` 是字幕清单，这一集有 37 条，每条有 `languageCode`、`type`（`Subtitle` 或 `Sdh`）、`displayName`、`format: "TTMLv2"`、`url`。英文只有 `en-us`（`Sdh`，"English [CC]"）；中文有 `zh-hans` 和 `zh-hant`。
+- 这些 `url` 不带签名参数，**从页面里直接 `fetch` 就能拿到全文**（英文 750 行；简体中文 594 行，`xml:lang="cmn-Hans"`，行内换行是 `<br />`）。所以不需要碰使用者的字幕开关和语言选择。
+- **那 6 秒的来源找到了**：回复里 `vodPlaylistedPlaybackUrls.result.playbackUrls.intraTitlePlaylist` 是播放顺序：`Card 0–6006`（片头标志，`contentSubType: "Logo"`，不可跳过）、`Main 0–804637`、`Remote`、`Main 804637–1881421`、`Remote`、`Main 1881421–2917456`、`Remote`、`Main 2917456–3750000`。`fullTitleDurationMs` 是 3756006 = 6006 + 3750000，正好等于正片 `<video>` 的时长 3756 秒。也就是：**视频时间 = 字幕时间 + 排在前面的 Card 的时长**；`Remote`（广告时段）不占视频时间。
+- 回复里没有直接可用的片子 ID；用地址里 `/gp/video/detail/` 后面那一串。区分正片和预告片的回复：看 `fullTitleDurationMs` 与哪个 `<video>` 的时长相符。
+
+**仍然没有验证的，实现 Prime 接入时要先确认**
+
+- 广告真正播放时：正片 `<video>` 的时间停在哪里、广告是不是在另一个 `<video>` 里放、叠加层这时该不该隐藏。只从时长上推断出广告不占时间，没有看过一次真实的广告时段。
+- 自动播下一集、从一集的详情页点进另一集时，新的 `GetVodPlaybackResources` 什么时候来、地址变不变。
+- 有的片子可能没有 Card，或有不止一个；英文可能同时有 `Subtitle` 和 `Sdh` 两条（应优先 `Subtitle`，和 Netflix 一样）。
 
 **第一轮试验之前列出的问题（保留作对照）**
 
