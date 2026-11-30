@@ -36,24 +36,32 @@
   }
 
   // The state after looking at the video's duration: when it is longer than everything known explains,
-  // the excess is an interruption that has just been spliced in, at the break without one whose place in
-  // the video is nearest to the playhead (it is spliced in shortly before the playhead gets there, or when
-  // the playhead is taken across it). A duration that shrank means the player built its timeline afresh.
+  // the excess is an interruption that has been spliced in. It is spliced in shortly before the playhead
+  // gets to its break, or when the playhead is taken across it, or it was passed while nobody looked (the
+  // mode was off): so it belongs to the latest break without one that the playhead has reached or nearly
+  // reached (its place in the video at most REACH seconds ahead); when the playhead is before every such
+  // break, to the nearest. A duration that shrank means the player built its timeline afresh. Differences
+  // under NOISE seconds are neither (a video can be a little longer than its title; interruptions are far longer).
   // The state given is never changed; when nothing is new it is the one returned.
+  const NOISE = 5, REACH = 60;
   function noteDuration(desc, spliced, duration, videoSeconds) {
     const d = timeline(desc);
     if (!d || !Number.isFinite(duration)) return spliced;
     const list = splicedList(d, spliced);
     const sum = list.reduce((a, b) => a + b, 0);
     const excess = duration - d.length - sum;
-    if (excess < -0.5) return list.some(x => x > 0) ? {} : spliced;
-    if (excess <= 0.5 || !Number.isFinite(videoSeconds)) return spliced;
-    let best = -1, bestGap = Infinity, before = 0;
+    if (excess < -NOISE) return list.some(x => x > 0) ? {} : spliced;
+    if (excess < NOISE || !Number.isFinite(videoSeconds)) return spliced;
+    let latest = -1, nearest = -1, bestGap = Infinity, before = 0;
     d.breaks.forEach((b, i) => {
-      const gap = Math.abs(d.lead + b + before - videoSeconds);
-      if (!list[i] && gap < bestGap) { best = i; bestGap = gap; }
+      const at = d.lead + b + before;
+      if (!list[i]) {
+        if (at <= videoSeconds + REACH) latest = i;
+        if (Math.abs(at - videoSeconds) < bestGap) { nearest = i; bestGap = Math.abs(at - videoSeconds); }
+      }
       before += list[i];
     });
+    const best = latest >= 0 ? latest : nearest;
     if (best < 0) return spliced;
     const out = {};
     list.forEach((x, i) => { if (x) out[i] = x; });

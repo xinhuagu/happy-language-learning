@@ -113,10 +113,29 @@ test("noteDuration: taken across a break by a jump, and a second interruption la
   assert.ok(near(C.contentTime(desc, s2, 2110), 2110 - 6.006 - 88.088 - 114.114));
 });
 
+test("noteDuration: an interruption found late (mode was off) goes to the latest break already reached", () => {
+  // the viewer is at video 2500, past break 1 (1887.427) and 423 s before break 2: break 1, not the nearer break 2
+  const s = C.noteDuration(desc, {}, 3870.12, 2500);
+  sameSpliced(s, { 1: 114.114 });
+  assert.ok(near(C.contentTime(desc, s, 2500), 2379.88));
+  // up to 60 s ahead still counts as reached (it is spliced in shortly before the playhead gets there)
+  sameSpliced(C.noteDuration(desc, {}, 3870.12, 1830), { 1: 114.114 });
+  sameSpliced(C.noteDuration(desc, {}, 3870.12, 1826), { 0: 114.114 });
+  // before every break: the nearest one
+  sameSpliced(C.noteDuration(desc, {}, 3844.094, 100), { 0: 88.088 });
+  // a break already taken is skipped: the latest one reached without an entry
+  sameSpliced(C.noteDuration(desc, { 1: 114.114 }, 3870.12 + 50, 3500), { 1: 114.114, 2: 50 });
+  sameSpliced(C.noteDuration(desc, { 1: 114.114, 2: 50 }, 3870.12 + 50 + 30, 3500), { 0: 30, 1: 114.114, 2: 50 });
+});
+
 test("noteDuration: no growth, small growth or junk leave the state as it is; shrinking resets it", () => {
   const s = { 1: 114.114 };
   assert.equal(C.noteDuration(desc, s, 3870.12, 1000), s);
   assert.equal(C.noteDuration(desc, s, 3870.5, 1000), s);       // under 0.5 s more
+  assert.equal(C.noteDuration(desc, s, 3873.12, 1000), s);      // 3 s more: noise, an interruption is far longer
+  const none = {};
+  assert.equal(C.noteDuration(desc, none, 3757.4, 10), none);   // a video 1.4 s longer than its reply: nothing spliced
+  assert.equal(C.noteDuration(desc, s, 3866.12, 1000), s);      // 4 s less: noise too, not a rebuilt timeline
   assert.equal(C.noteDuration(desc, s, NaN, 1000), s);
   assert.equal(C.noteDuration(desc, s, undefined, 1000), s);
   assert.equal(C.noteDuration(desc, s, 4000, NaN), s);           // no playhead: no break can be chosen

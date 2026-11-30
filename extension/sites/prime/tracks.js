@@ -33,23 +33,34 @@
 
   // The video's timeline for HELCore (lead, breaks, length, in seconds): the programme is played as several
   // Main items with ad breaks between them, and the ads are spliced into the video only as the playhead
-  // gets near (the video's duration grows then). A break is where a Main item after the first starts.
+  // gets near (the video's duration grows then). A break is where a Main item after the first starts, or
+  // where the Main item before it ends. null when a break cannot be placed: the controller would then move
+  // the playhead without knowing where the ads are, so such a title is not used at all (see summarize).
   function timeline(playlist, fullTitleDurationMs) {
     if (!Number.isFinite(fullTitleDurationMs) || fullTitleDurationMs <= 0) return null;
     const mains = (Array.isArray(playlist) ? playlist : []).filter(i => isObj(i) && i.type === "Main");
-    const breaks = mains.slice(1).filter(i => Number.isFinite(i.startMs) && i.startMs > 0).map(i => i.startMs / 1000);
+    const usable = ms => Number.isFinite(ms) && ms > 0;
+    const breaks = [];
+    for (let k = 1; k < mains.length; k++) {
+      const ms = usable(mains[k].startMs) ? mains[k].startMs : usable(mains[k - 1].endMs) ? mains[k - 1].endMs : null;
+      if (ms === null) return null;
+      breaks.push(ms / 1000);
+    }
     return { lead: shiftSeconds(playlist), breaks, length: fullTitleDurationMs / 1000 };
   }
 
   // What one GetVodPlaybackResources reply tells: how long the title is, its subtitle files, its timeline.
-  // A reply without a duration (an error, something else) is not one we can use.
+  // A reply without a duration (an error, something else) or without a timeline that places every break
+  // is not one we can use (the page script then answers "no-player" for that title).
   function summarize(reply) {
     if (!isObj(reply)) return null;
     const urls = isObj(reply.vodPlaylistedPlaybackUrls) && isObj(reply.vodPlaylistedPlaybackUrls.result) ? reply.vodPlaylistedPlaybackUrls.result.playbackUrls : null;
     if (!isObj(urls) || !Number.isFinite(urls.fullTitleDurationMs)) return null;
     const tt = isObj(reply.timedTextUrls) ? reply.timedTextUrls : {};
     const list = isObj(tt.result) && Array.isArray(tt.result.subtitleUrls) ? tt.result.subtitleUrls : tt.subtitleUrls;
-    return { durationMs: urls.fullTitleDurationMs, subtitles: Array.isArray(list) ? list : [], timeline: timeline(urls.intraTitlePlaylist, urls.fullTitleDurationMs) };
+    const line = timeline(urls.intraTitlePlaylist, urls.fullTitleDurationMs);
+    if (!line) return null;
+    return { durationMs: urls.fullTitleDurationMs, subtitles: Array.isArray(list) ? list : [], timeline: line };
   }
 
   // A page can ask for several titles (a trailer next to the film). The reply of the video that plays is
@@ -61,12 +72,21 @@
 
   // Which title is playing. Several replies can fit one duration (a prefetched next episode, another
   // episode's data in the same page session), so once a title was picked it is kept while the same
-  // <video> element plays and its duration is not below that title's length by more than 1.5 s: a longer
-  // video is the same title with an ad spliced in. Otherwise the newest reply that fits the length is taken.
+  // <video> element plays:
+  //  - at that title's length (±1.5 s), even when a newer reply fits it too (a prefetched next episode);
+  //  - longer than that (an ad spliced in), unless a reply newer than the title's own fits the new length:
+  //    then that title has started in the same <video> (an ad brings no reply of its own).
+  // Shorter by more than 1.5 s, another <video> or nothing kept: the newest reply that fits the length.
   function currentTitle(previous, seen, videoSeconds, sameVideo) {
     if (!Array.isArray(seen) || !Number.isFinite(videoSeconds) || videoSeconds <= 0) return null;
-    if (sameVideo && previous !== null && titleReply(seen, previous, videoSeconds)) return previous;
-    const fits = seen.filter(e => isObj(e) && typeof e.titleId === "string" && Number.isFinite(e.durationMs) && Math.abs(e.durationMs / 1000 - videoSeconds) <= 1.5);
+    const fitsLength = e => isObj(e) && typeof e.titleId === "string" && Number.isFinite(e.durationMs) && Math.abs(e.durationMs / 1000 - videoSeconds) <= 1.5;
+    const fits = seen.filter(fitsLength);
+    const own = sameVideo && previous !== null ? titleReply(seen, previous, videoSeconds) : null;
+    if (own) {
+      if (fitsLength(own)) return previous;
+      const newer = seen.slice(seen.lastIndexOf(own) + 1).filter(fitsLength);
+      return newer.length ? newer[newer.length - 1].titleId : previous;
+    }
     return fits.length ? fits[fits.length - 1].titleId : null;
   }
 

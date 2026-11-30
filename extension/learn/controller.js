@@ -89,10 +89,16 @@
 
   // The playhead in programme (subtitle) time, or null while the programme is interrupted. The one place
   // the video clock is read: the video's duration is looked at first, for an interruption just spliced in.
+  // The first duration a round sees decides whether what was remembered for the title still holds: at the
+  // title's own length nothing is spliced in (the player built its timeline afresh).
   function now() {
     const v = HELSite.video();
     const t = v?.currentTime ?? 0;
     if (!run) return t;
+    if (run.fresh && run.desc && Number.isFinite(v?.duration)) {
+      run.fresh = false;
+      if (Math.abs(v.duration - run.desc.length) < 5) keepSpliced(run.id, {});
+    }
     const before = spliced.get(run.id) || {};
     const after = HELCore.noteDuration(run.desc, before, v?.duration, t);
     if (after !== before) keepSpliced(run.id, after);
@@ -161,7 +167,7 @@
 
     keepSpliced(id, spliced.get(id) || {});
     const r = run = { id, body, desc: HELCore.timeline(tr.timeline), cues: opened.data.cues, lines: {}, seq: opened.data.seq,
-                      range: [0, 0], misses: 0, busy: false };
+                      range: [0, 0], last: -Infinity, fresh: true, misses: 0, busy: false };
     HELCore.mergeLines(r.lines, opened.data.lines);
     r.index = HELCore.buildIndex(r.cues, r.lines);
     document.documentElement.classList.add("hel-on");
@@ -180,11 +186,15 @@
     sync(r);
   }
 
-  // while the programme is interrupted no line is on screen and no word is lit; the list stays
+  // the latest highlighted word reached by programme time t (-1: none yet)
+  const litAt = (r, t) => HELCore.lastAtOrBefore(r.index.hits, "t", t + 0.05);
+
+  // While the programme is interrupted no line is on screen; the word list stays as it was at the last
+  // programme time seen (r.last), also when new lines arrive meanwhile.
   function draw(r) {
     const t = now();
-    if (t === null) HELOverlay.update(-1, -1);
-    else HELOverlay.update(HELCore.cueAt(r.cues, t), HELCore.lastAtOrBefore(r.index.hits, "t", t + 0.05));
+    if (t !== null) r.last = t;
+    HELOverlay.update(t === null ? -1 : HELCore.cueAt(r.cues, t), litAt(r, r.last));
   }
 
   // Tell the server which lines are coming up (it annotates only those) and take the ones it has finished.
@@ -275,8 +285,8 @@
     else if (what === "next") seek(HELCore.jumpTarget(cues, t, 1));
     else if (what === "up" || what === "down") {
       // the same as clicking that thumb on the entry that is lit: the latest highlighted word reached
-      // (none is lit while interrupted)
-      const hit = t === null ? null : run.index.hits[HELCore.lastAtOrBefore(run.index.hits, "t", t + 0.05)];
+      // (while interrupted, the one still lit from before)
+      const hit = run.index.hits[litAt(run, t === null ? run.last : t)];
       if (hit) onVote(hit.e, what);
     } else {
       if (what === "zh") prefs.nozh = !prefs.nozh;

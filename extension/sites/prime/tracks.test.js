@@ -45,7 +45,13 @@ test("timeline: the lead before the programme, the breaks between its Main parts
   assert.deepEqual(P.timeline(measured, 3756006), { lead: 6.006, breaks: [804.637, 1881.421, 2917.456], length: 3756.006 });
   assert.deepEqual(P.timeline([{ type: "Main", startMs: 0, endMs: 97000 }], 97000), { lead: 0, breaks: [], length: 97 });
   assert.deepEqual(P.timeline(undefined, 1000), { lead: 0, breaks: [], length: 1 });
-  assert.deepEqual(P.timeline([measured[0], measured[1], { type: "Main", startMs: "x" }, measured[3]], 3756006), { lead: 6.006, breaks: [804.637], length: 3756.006 });
+  // a Main part without a usable start: it starts where the Main part before it ends
+  const gap = [measured[0], measured[1], { type: "Remote" }, { type: "Main", endMs: 1881421 }, { type: "Remote" }, measured[5]];
+  assert.deepEqual(P.timeline(gap, 3756006), { lead: 6.006, breaks: [804.637, 1881.421], length: 3756.006 });
+  // neither usable: a break would be missing, so there is no timeline (and summarize finds the title unusable)
+  const lost = [measured[0], { type: "Main", startMs: 0, endMs: "x" }, { type: "Remote" }, { type: "Main", startMs: 0 }];
+  assert.equal(P.timeline(lost, 3756006), null);
+  assert.equal(P.summarize({ vodPlaylistedPlaybackUrls: { result: { playbackUrls: { fullTitleDurationMs: 3756006, intraTitlePlaylist: lost } } } }), null);
   for (const j of [NaN, 0, -5, "x", undefined]) assert.equal(P.timeline(measured, j), null);
 });
 
@@ -102,12 +108,21 @@ test("currentTitle keeps the title while the same video plays, even when a same-
 test("currentTitle keeps the title while the video grows (an interruption spliced in), not when it shrinks or changes", () => {
   const a = rep("A", 3756006), b = rep("B", 3870000);
   assert.equal(P.currentTitle("A", [a], 3870.12, true), "A");
-  assert.equal(P.currentTitle("A", [a, b], 3870.12, true), "A");      // even when a newer reply fits the grown length
+  assert.equal(P.currentTitle("A", [a, b], 3870.12, true), "B");      // a newer reply fits the grown length: a new title
+  assert.equal(P.currentTitle("A", [b, a], 3870.12, true), "A");      // an older one does not count
+  assert.equal(P.currentTitle("A", [a, rep("C", 2000000)], 3870.12, true), "A");   // a newer reply that does not fit
   assert.equal(P.currentTitle("A", [a], 3754.6, true), "A");          // within 1.5 s below
   assert.equal(P.currentTitle("A", [a, rep("C", 3000000)], 3000, true), "C");   // more than 1.5 s below: picked afresh
   assert.equal(P.currentTitle("A", [a], 3000, true), null);
   assert.equal(P.currentTitle("A", [a, b], 3870.12, false), "B");     // another <video>: picked afresh
   assert.equal(P.currentTitle("A", [a], 3870.12, false), null);
+});
+
+test("currentTitle: the next episode autoplays in the same <video>, longer than the last one", () => {
+  const a = rep("A", 3756006), b = rep("B", 4012345);
+  assert.equal(P.currentTitle("A", [a, b], 3756.006, true), "A");    // its reply came early (prefetch): A still plays
+  assert.equal(P.currentTitle("A", [a, b], 4012.345, true), "B");    // the video now has B's length
+  assert.equal(P.currentTitle("B", [a, b], 4012.345 + 114.114, true), "B");   // then an ad in B
 });
 
 test("titleReply: the newest reply of the title that the video's length does not rule out", () => {
