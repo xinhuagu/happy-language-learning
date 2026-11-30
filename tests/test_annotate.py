@@ -43,3 +43,48 @@ def test_annotate_lines_declined_twice_raises(monkeypatch):
 def test_hel_still_exposes_its_pipeline():
     import hel
     assert callable(hel.annotate_chunk) and callable(hel.assemble) and hel.locate is annotate.locate
+
+
+def test_placeholder_is_a_note_in_brackets_not_a_translation():
+    for zh in ("（此行未翻译）", "（本段未翻译）", "(未翻译)", "【无法翻译】", " （此行未能翻译。） "):
+        assert annotate.is_placeholder(zh), zh
+    for zh in ("", "我没法翻译这个", "他说（这句没翻译好）再来一遍", "（笑）", "嗨，杰西卡"):
+        assert not annotate.is_placeholder(zh), zh
+
+
+def test_annotate_lines_asks_again_when_lines_come_back_as_placeholders(monkeypatch):
+    replies = iter([{"cues": [{"i": 5, "zh": "（此行未翻译）", "items": []}, {"i": 6, "zh": "（此行未翻译）", "items": []}], "note": "x"},
+                    {"cues": [{"i": 5, "zh": "a", "items": []}, {"i": 6, "zh": "b", "items": []}]}])
+    monkeypatch.setattr(annotate, "call_claude", lambda prompt, model: next(replies))
+    got = annotate.annotate_lines(CUES, 5, 2, "T", "sonnet")
+    assert {i: c["zh"] for i, c in got.items()} == {5: "a", 6: "b"}
+
+
+def test_annotate_lines_puts_together_the_good_lines_of_several_replies(monkeypatch):
+    replies = iter([{"cues": [{"i": 5, "zh": "a", "items": []}, {"i": 6, "zh": "（本段未翻译）", "items": []}]},
+                    {"cues": [{"i": 5, "zh": "（本段未翻译）", "items": []}, {"i": 6, "zh": "b", "items": []}]}])
+    monkeypatch.setattr(annotate, "call_claude", lambda prompt, model: next(replies))
+    got = annotate.annotate_lines(CUES, 5, 2, "T", "sonnet")
+    assert {i: c["zh"] for i, c in got.items()} == {5: "a", 6: "b"}
+
+
+def test_annotate_lines_only_placeholders_every_time_is_declined(monkeypatch):
+    calls = []
+
+    def placeholders(prompt, model):
+        calls.append(1)
+        return {"cues": [{"i": 0, "zh": "（此行未翻译）", "items": []}, {"i": 1, "zh": "（此行未翻译）", "items": []}]}
+
+    monkeypatch.setattr(annotate, "call_claude", placeholders)
+    with pytest.raises(annotate.Declined):
+        annotate.annotate_lines(CUES, 0, 2, "T", "sonnet")
+    assert len(calls) == 3
+
+
+def test_annotate_lines_asks_again_when_a_line_has_no_translation(monkeypatch):
+    # two lines shown together translated into the first one, the second left empty
+    replies = iter([{"cues": [{"i": 5, "zh": "- a\n- b", "items": []}, {"i": 6, "zh": "", "items": []}]},
+                    {"cues": [{"i": 5, "zh": "- a", "items": []}, {"i": 6, "zh": "- b", "items": []}]}])
+    monkeypatch.setattr(annotate, "call_claude", lambda prompt, model: next(replies))
+    got = annotate.annotate_lines(CUES, 5, 2, "T", "sonnet")
+    assert {i: c["zh"] for i, c in got.items()} == {5: "- a", 6: "- b"}   # the reply that is whole wins over the pieces

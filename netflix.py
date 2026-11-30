@@ -185,6 +185,8 @@ class Store:
                 lines = {int(i): r for i, r in json.loads((folder / "lines.json").read_text("utf-8")).items()}
             except (OSError, ValueError):
                 lines = {}
+            # lines saved with a note like "（此行未翻译）" in place of a translation are asked again
+            lines = {i: r for i, r in lines.items() if not annotate.is_placeholder(r.get("zh"))}
             self.episodes[vid] = _Episode(d["title"], d["sha"], d["cues"], d["zh"], lines)
         return self.episodes[vid]
 

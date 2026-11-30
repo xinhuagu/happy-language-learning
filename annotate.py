@@ -80,6 +80,15 @@ def call_claude(prompt, model):
     return json.loads(result[result.index("{"): result.rindex("}") + 1])
 
 
+_PLACEHOLDER = re.compile(r"\s*[（(\[【][^）)\]】]*(?:未|无法|不予|不便)[^）)\]】]{0,4}翻译[^）)\]】]*[）)\]】]\s*")
+
+
+def is_placeholder(zh):
+    """True for a note standing where a translation should be, such as "（此行未翻译）": the whole
+    text is one bracketed remark saying the line was not translated."""
+    return isinstance(zh, str) and bool(_PLACEHOLDER.fullmatch(zh))
+
+
 def build_prompt(title, cues, start, count, reference="", note=ASR_NOTE):
     """The request for `count` lines from `start`. `reference` is a ready-made block appended after the
     lines (a second transcript, an official translation...), or empty."""
@@ -106,8 +115,18 @@ def annotate_lines(cues, start, count, title, model, reference="", note=ASR_NOTE
         except Exception as e:
             err = e
             continue
-        if len(got) > len(best):
-            best = got
+        # Now and then a reply holds "（此行未翻译）" where translations should be. The same request
+        # asked again nearly always comes back translated, so such lines count as not answered.
+        # A line left empty is not answered either: usually two lines shown together were translated
+        # into the first of them.
+        skipped = sorted(i for i, c in got.items() if is_placeholder(c.get("zh")) or not str(c.get("zh") or "").strip())
+        if not skipped and len(got) == len(wanted):
+            return got  # a reply that is whole is better than one put together from pieces
+        if any(is_placeholder(got[i].get("zh")) for i in skipped):
+            err = Declined(f"lines {skipped[0]}-{skipped[-1]} came back as placeholders")
+        for i, c in got.items():
+            if i not in skipped:
+                best.setdefault(i, c)
         if len(best) == len(wanted):
             break
     if not best:

@@ -189,3 +189,18 @@ def test_open_without_english_raises(tmp_path):
     st, _, _ = make(tmp_path)
     with pytest.raises(ValueError):
         st.open("123", "T", '<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="0t" end="1t">[music]</p></div></body></tt>', None)
+
+
+def test_placeholder_lines_saved_earlier_are_asked_again_after_restart(tmp_path):
+    st, _, jobs = make(tmp_path, fn=lambda cues, start, count, ref: {
+        i: {"i": i, "zh": "（此行未翻译）" if i in (2, 3) else f"译{i}", "items": []} for i in range(start, start + count)})
+    st.open("123", "T", ttml(5), None)
+    st.sync("123", 0, 5, 0)
+    drain(jobs)
+
+    st2, calls, jobs2 = make(tmp_path)
+    assert [r["i"] for r in st2.open("123", "T", ttml(5), None)["lines"]] == [0, 1, 4]
+    st2.sync("123", 0, 5, 0)
+    drain(jobs2)
+    assert calls == [(2, 2)]
+    assert [r["zh"] for r in st2.sync("123", 0, 5, 0)["lines"]] == ["译0", "译1", "译2", "译3", "译4"]
