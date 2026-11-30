@@ -3,6 +3,30 @@
 // the overlay, and keeps asking the server for the lines just ahead of the playhead.
 // Whatever goes wrong, the overlay goes away and the site is left as it is without the extension.
 // What is specific to a site (where the player is, what counts as a watch page) comes from HELSite.
+//
+// What a site has to provide to be used here (two scripts, listed in the manifest next to this one):
+//
+// 1. The site script (isolated world, loaded before this file) defines globalThis.HELSite:
+//      site:        the site's code, a key of SITES in stream.py ("nf"); it is the folder prefix on the server
+//      watching():  true while the address is a watch page
+//      container(): the element the overlay is put in (the player's box), or null when it is not there
+//      video():     the <video> element, only read for currentTime; null when there is none
+//
+// 2. The page script (page world) answers over window.postMessage on the page's own origin. A request is
+//    { hel: "content", id, cmd, ...args }; the reply is { hel: "page", id, ...fields } with the same id, and
+//    must come within the time this file waits (45 s for tracks, 3 s for the others), or it counts as lost.
+//      cmd "tracks"            -> { ok: true, movieId, title, en, zh }   en and zh are the subtitle files as
+//                                 text (TTML), zh may be null; title may be "";
+//                                 or { ok: false, error } with "no-player" (nothing is playing),
+//                                 "no-english" (no English track: this episode is left alone, silently) or
+//                                 "timeout" (the files could not be had)
+//      cmd "movie"             -> { ok: true, movieId }   what is playing now, null when nothing is
+//      cmd "seek" { ms, play } -> { ok }   move the playhead to ms milliseconds (play: also start playing),
+//                                 through the site's own player, not through <video>.currentTime
+//    Unprompted, whenever what is playing changes (and null when it stops):
+//      { hel: "page", event: "movie", movieId }
+//    movieId is a string that is the same for the same episode and fits stream.valid_id (it becomes a
+//    folder name on the server).
 (() => {
   const SYNC_MS = 2000;
   const pending = new Map();

@@ -1,5 +1,5 @@
-"""Subtitle files: Netflix TTML read into timed lines, and the Chinese line shown while a line has no
-translation of its own.
+"""Subtitle files: TTML (the format streaming sites such as Netflix serve) read into timed lines, and the
+Chinese line shown while a line has no translation of its own.
 """
 import bisect
 import re
@@ -29,7 +29,7 @@ def _text(el):
 
 
 def parse_ttml(xml):
-    """Subtitle lines of a Netflix TTML file: [{"s": seconds, "e": seconds, "text": str}], in time order."""
+    """Subtitle lines of a TTML file: [{"s": seconds, "e": seconds, "text": str}], in time order."""
     if not isinstance(xml, str) or re.search(r"<!(DOCTYPE|ENTITY)", xml, re.I):
         raise ValueError("not a subtitle file")  # a subtitle file declares no entities; refuse rather than expand them
     try:

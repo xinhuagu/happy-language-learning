@@ -74,8 +74,9 @@ class _Episode:
 
 class Store:
     """Subtitle lines and their annotations for the videos being watched, kept in
-    data_dir/<site>-<video id>/ (nf-123 for Netflix video 123). The page says which lines it wants (those ahead of the playhead);
-    only those are sent to Claude, and a line that has been dealt with is never sent again."""
+    data_dir/<site>-<video id>/ (nf-123 for video 123 on Netflix). The page says which lines it wants
+    (those ahead of the playhead); only those are sent to Claude, and a line that has been dealt with is
+    never sent again."""
 
     def __init__(self, data_dir, annotate=annotate.annotate_lines, model="sonnet", workers=WORKERS,
                  run=None, clock=time.monotonic, hidden=lambda: frozenset(), level=lambda: ""):

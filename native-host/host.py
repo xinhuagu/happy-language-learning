@@ -87,7 +87,7 @@ def handle(msg):
     if "check" in msg:
         return check(str(msg["check"]))
     server = ensure_server()
-    if "ensure" in msg or not server["ok"]:  # Netflix mode only needs the server; it talks to it directly
+    if "ensure" in msg or not server["ok"]:  # streaming mode only needs the server; the extension talks to it directly
         return server
     url, started = msg.get("url"), server["started"]
     req = urllib.request.Request(f"{BASE}/api/add", json.dumps({"url": url}).encode(),
