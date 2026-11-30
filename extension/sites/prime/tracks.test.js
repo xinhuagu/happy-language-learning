@@ -183,3 +183,62 @@ test("sameSource: the same element, source address and number of loads", () => {
     assert.equal(P.sameSource(kept, j), false);
   }
 });
+
+// one poll of HELPrime.follow: the element `el` with source `src` (loads 0), duration d (null: not usable)
+const el = {}, other = {};
+const looking = (d, { src = "s1", player = "open", attached = true, video = el, loads = 0 } = {}) => ({
+  player,
+  video: d === null ? null : { video, src, loads, duration: d },
+  kept: { src, loads, attached },
+});
+const run = (state, looks, seen) => {
+  const ids = [];
+  for (const l of looks) { const o = P.follow(state, l, seen); state = o.state; ids.push(o.id); }
+  return { state, ids };
+};
+
+test("follow: a moment without a usable player on the same source keeps the title", () => {
+  const a = rep("A", 3756006), b = rep("B", 3756500);
+  // A picked; then one poll without a duration and one without the class, then back: A all along, also
+  // with B's same-length reply prefetched meanwhile
+  for (const seen of [[a], [a, b]]) {
+    let r = run(null, [looking(3756.006)], [a]);
+    r = run(r.state, [looking(null), looking(null, { player: "closed" }), looking(3756.006)], seen);
+    assert.deepEqual(r.ids, ["A", "A", "A"]);
+  }
+  // six polls without a duration: null on the sixth, A again as soon as the same source is usable
+  let r = run(null, [looking(3756.006)], [a]);
+  r = run(r.state, [1, 2, 3, 4, 5, 6].map(() => looking(null)), [a, b]);
+  assert.deepEqual(r.ids, ["A", "A", "A", "A", "A", null]);
+  assert.deepEqual(run(r.state, [looking(3756.006)], [a, b]).ids, ["A"]);
+  assert.equal(P.follow(r.state, looking(3756.006), [a, b]).reply, a);
+});
+
+test("follow: a closed player lets the title go; only a reply fetched after the close names it again", () => {
+  const a = rep("A", 3756006), b = rep("B", 3756500), a2 = rep("A", 3756006);
+  // closed (the class gone) for six polls, then reopened on the same source, B's reply seen before the close
+  let r = run(null, [looking(3756.006)], [a, b]);
+  r = run(r.state, [1, 2, 3, 4, 5, 6].map(() => looking(null, { player: "closed" })), [a, b]);
+  assert.equal(r.ids[5], null);
+  assert.deepEqual(run(r.state, [looking(3756.006)], [a, b]).ids, [null]);
+  // reopened and a new reply for A arrives: A
+  assert.deepEqual(run(r.state, [looking(3756.006)], [a, b, a2]).ids, ["A"]);
+  // the player element gone, or the video detached: let go at once
+  r = run(null, [looking(3756.006)], [a, b]);
+  assert.deepEqual(run(r.state, [looking(null, { player: "gone" }), looking(3756.006)], [a, b]).ids, [null, null]);
+  assert.deepEqual(run(r.state, [looking(null, { attached: false }), looking(3756.006)], [a, b]).ids, [null, null]);
+});
+
+test("follow: a new source is a new title, named only by a newer reply (as currentTitle)", () => {
+  const a = rep("A", 3756006), b = rep("B", 3756500), longer = rep("B", 4012345);
+  let r = run(null, [looking(3756.006)], [a]);
+  assert.deepEqual(run(r.state, [looking(4012.345, { src: "s2" })], [a, longer]).ids, ["B"]);
+  assert.deepEqual(run(r.state, [looking(3756.006, { src: "s2" })], [a, b]).ids, ["B"]);
+  assert.deepEqual(run(r.state, [looking(3756.006, { loads: 2 })], [a, b]).ids, ["B"]);
+  assert.deepEqual(run(r.state, [looking(3756.006, { src: "s2" })], [a]).ids, [null]);       // no newer reply fits
+  assert.deepEqual(run(r.state, [looking(null, { src: "s2" }), looking(3756.006, { src: "s2" })], [a]).ids, [null, null]);
+  assert.deepEqual(run(r.state, [looking(3756.006, { video: other })], [a, b]).ids, ["B"]);  // another element
+  // the same source, an ad spliced in, B prefetched: still A
+  assert.deepEqual(run(r.state, [looking(3870.12)], [a, b]).ids, ["A"]);
+  for (const j of [null, undefined, "x"]) assert.equal(P.follow(j, j, j).id, null);
+});

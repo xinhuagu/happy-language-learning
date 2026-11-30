@@ -95,6 +95,52 @@
     return isObj(kept) && isObj(current) && kept.video === current.video && kept.src === current.src && kept.loads === current.loads;
   }
 
+  // One poll of what plays: the next state and the title to announce (with its reply), or id null.
+  // state: { followed, ended, idle } — followed: { video, src, loads, id, reply }, the title picked and the
+  //   source it was picked in; ended: see currentTitle; idle: polls in a row without a usable player.
+  // look: { player, video, kept } — player: "open", "closed" (the element lost its class) or "gone";
+  //   video: { video, src, loads, duration } of the usable content video, or null; kept: { src, loads,
+  //   attached } of the followed element as it is now, or null.
+  // The followed title is let go only when its source ends: the element is detached or the player gone (a
+  // close), or another source is loaded or another element plays. A moment without a usable player on the
+  // same source (the class missing, no finite duration) keeps it: its id is announced for `limit` polls,
+  // then null, and it comes back at once when the same source is usable again. A player closed for that
+  // long is a close. After a close only a reply fetched after it can name a title (one prefetched before
+  // would be another title); after a new source, only one newer than the old title's own.
+  function follow(state, look, seen, limit = 6) {
+    let { followed = null, ended = null, idle = 0 } = isObj(state) ? state : {};
+    const list = Array.isArray(seen) ? seen : [];
+    const close = () => { if (list.length) ended = list[list.length - 1]; followed = null; idle = 0; };
+    const out = (id, reply) => ({ state: { followed, ended, idle }, id, reply });
+    const lk = isObj(look) ? look : {};
+    const video = isObj(lk.video) ? lk.video : null;
+    if (followed) {
+      const kept = isObj(lk.kept) ? lk.kept : null;
+      if (lk.player === "gone" || !kept || !kept.attached) close();
+      else if (!sameSource(followed, { video: followed.video, src: kept.src, loads: kept.loads })
+               || (video && video.video !== followed.video)) {
+        ended = followed.reply; followed = null; idle = 0;
+      }
+    }
+    if (!video) {
+      if (!followed) return out(null, null);
+      idle++;
+      if (idle < limit) return out(followed.id, followed.reply);
+      if (lk.player !== "open") close();
+      return out(null, null);
+    }
+    idle = 0;
+    const same = followed !== null;   // by now: the same element and source
+    const id = currentTitle(same ? followed.id : null, list, video.duration, same, ended);
+    const reply = id === null ? null : titleReply(list, id, video.duration);
+    if (!reply) {
+      if (followed) { ended = followed.reply; followed = null; }
+      return out(null, null);
+    }
+    followed = { video: video.video, src: video.src, loads: video.loads, id, reply };
+    return out(id, reply);
+  }
+
   // The newest reply of title `id` that a video of this length can belong to: not longer than the video by
   // more than 1.5 s (the video can be longer: ads spliced in).
   function titleReply(seen, id, videoSeconds) {
@@ -117,7 +163,7 @@
     return documentTitle.replace(/^Watch /, "").replace(/ \| Prime Video$/, "").trim();
   }
 
-  const HELPrime = { pickSubtitles, shiftSeconds, timeline, summarize, currentTitle, sameSource, titleReply, titleId, titleFromDocument };
+  const HELPrime = { pickSubtitles, shiftSeconds, timeline, summarize, currentTitle, sameSource, follow, titleReply, titleId, titleFromDocument };
   globalThis.HELPrime = HELPrime;
   if (typeof module !== "undefined") module.exports = HELPrime;
 })();

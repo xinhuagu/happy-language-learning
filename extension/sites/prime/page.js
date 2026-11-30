@@ -128,36 +128,36 @@
   // id. Once a title is picked it is kept for as long as the same source plays in the same <video> (see
   // HELPrime.currentTitle): a reply for another title of nearly the same length (a prefetched next episode)
   // must not switch it mid-episode, and the video growing by an ad is still the same title. When that
-  // source ends (a new one is loaded, or a poll finds nothing playing) the title is let go, and only a
-  // reply newer than its own can name what plays next.
-  let followed = null;   // { video, src, loads, id, reply }: the title picked and the source it was picked in
-  let ended = null;      // the reply of the title followed before, once its source ended
-  function playing() {
+  // source ends (a new one is loaded, the player is closed) the title is let go; a moment without a usable
+  // player on the same source does not let it go (see HELPrime.follow).
+  let track = { followed: null, ended: null, idle: 0 };
+  let current = null;   // { id, reply } announced by the latest poll, or null
+
+  function look() {
+    let state = "gone";
+    try {
+      const el = document.getElementById("dv-web-player");
+      if (el) state = el.classList.contains("dv-player-fullscreen") ? "open" : "closed";
+    } catch {}
     const pl = player();
-    const now = pl ? source(pl.video) : null;
-    const same = HELPrime.sameSource(followed, now);
-    if (followed && !same) { ended = followed.reply; followed = null; }
-    if (!pl) return null;
-    const d = pl.video.duration;
-    const id = HELPrime.currentTitle(same ? followed.id : null, seen, d, same, ended);
-    const reply = id === null ? null : HELPrime.titleReply(seen, id, d);
-    if (!reply) {
-      if (followed) { ended = followed.reply; followed = null; }
-      return null;
+    const video = pl ? { ...source(pl.video), duration: pl.video.duration } : null;
+    const f = track.followed;
+    let kept = null;
+    if (f) {
+      try { kept = { ...source(f.video), attached: !!f.video.isConnected }; } catch {}
     }
-    followed = { ...now, id, reply };
-    return { ...pl, id, reply };
+    return { player: state, video, kept };
   }
 
-  // What plays is announced when it changes; nothing playing is announced at once, so the overlay of a
-  // title never stays up over the next one while that one's reply is still awaited.
+  // What plays is announced when it changes, from one poll every half second.
   let movieId = null;
   setInterval(() => {
     try {
-      const p = playing();
-      const id = p ? p.id : null;
-      if (id === movieId) return;
-      movieId = id;
+      const out = HELPrime.follow(track, look(), seen);
+      track = out.state;
+      current = out.id === null ? null : { id: out.id, reply: out.reply };
+      if (out.id === movieId) return;
+      movieId = out.id;
       post({ event: "movie", movieId });
     } catch {}
   }, 500);
@@ -194,7 +194,7 @@
   }
 
   async function tracks() {
-    const p = await waitFor(playing, 15000);
+    const p = await waitFor(() => current, 15000);
     if (!p) return { ok: false, error: "no-player" };
     const want = HELPrime.pickSubtitles(p.reply.subtitles);
     if (!want.en) return { ok: false, error: "no-english" };
