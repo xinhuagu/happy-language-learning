@@ -76,6 +76,17 @@
   .card a:not([href]) { opacity: .55; }
   #library code { background: #15140f; padding: 2px 8px; border-radius: 5px; color: var(--accent); }
 
+  #marked { margin-top: 34px; border: 1px solid #2a2820; border-radius: 10px; background: #100f0b; font-family: var(--zh); }
+  #marked summary { padding: 13px 18px; cursor: pointer; font-size: 15px; color: #c9c2b4; }
+  #marked h3 { margin: 14px 18px 6px; font: 600 13px var(--zh); color: #9a948a; letter-spacing: .08em; }
+  .mw { display: flex; align-items: baseline; gap: 12px; padding: 8px 18px; border-top: 1px solid #1c1a14; font-size: 14px; }
+  .mw b { font: 600 17px var(--en); overflow-wrap: anywhere; }
+  .mw .p { color: #7d776c; font-size: 13px; white-space: nowrap; }
+  .mw .z { flex: 1; color: #b9b3a6; overflow-wrap: anywhere; }
+  .mw button { padding: 3px 10px; font-size: 12px; }
+  #toast { position: fixed; top: 16px; right: 16px; z-index: 10; max-width: 340px; padding: 11px 15px; border-radius: 10px;
+           background: #3a4250; color: #fff; font: 14px/1.45 var(--zh); box-shadow: 0 6px 22px rgba(0,0,0,.3); pointer-events: none; }
+
   /* ---------- player ---------- */
   #stage { position: fixed; inset: 0; overflow: hidden; }
   video { width: 100%; height: 100%; object-fit: contain; background: #000; }
@@ -111,6 +122,19 @@
   .entry.on .ipa { display: block; }
   .mean { margin-top: .3vw; font-family: var(--zh); font-size: clamp(12px, 1.15vw, 28px); color: #b9b3a6; }
   .entry.on .mean { color: var(--accent); }
+  /* bottom line of an entry: the meaning on the left, the viewer's marks in the corner on the right */
+  .foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; clear: both; }
+  .foot .mean { flex: 1; }
+  .votes { display: flex; gap: .5vw; }
+  .vote { width: clamp(15px, 1.3vw, 30px); height: clamp(15px, 1.3vw, 30px); padding: 0; border: 0; background: none;
+          color: #cfc8ba; opacity: .6; cursor: pointer; }
+  .vote:hover { opacity: 1; }
+  .vote svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .vote path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+  .vote.down svg { transform: rotate(180deg); }
+  .vote.set { opacity: 1; }
+  .vote.set path { fill: currentColor; }
+  .vote.up.set { color: var(--accent); }
   .dots { float: right; margin-top: .6vw; display: flex; gap: .4vw; }
   .dots i { width: clamp(6px, .5vw, 12px); height: clamp(6px, .5vw, 12px); border-radius: 50%; background: rgba(255,255,255,.22); }
   .dots i.f { background: #cfc8ba; }
@@ -145,6 +169,7 @@
     <div id="usage"></div>
   </div>
   <div id="cards"></div>
+  <details id="marked" hidden><summary></summary><div id="markedbody"></div></details>
 </div>
 
 <div id="stage" class="panel" hidden>
@@ -155,7 +180,7 @@
     <div id="scroll"><div id="list"></div></div>
   </div>
   <a id="back" href="/">← 片库</a>
-  <div id="help">空格 播放/暂停 · ←/→ 上一句/下一句 · R 重听本句 · C 中文开关 · L 词表开关 · 点击词条跳到例句</div>
+  <div id="help">空格 播放/暂停 · ←/→ 或 A/D 上一句/下一句 · R 重听本句 · C 中文开关 · L 词表开关 · , 值得学 · . 太简单 · 点击词条跳到例句</div>
 </div>
 
 <script>
@@ -171,6 +196,7 @@ function library() {
   $('sort').onchange = () => { view.sort = $('sort').value; store.set('hel-sort', view.sort); renderCards(); };
   document.querySelectorAll('.seg').forEach(b => b.onclick = () => { view.kind = b.dataset.kind; store.set('hel-kind', view.kind); renderCards(); });
   loadCards();
+  loadMarked();
   pollJobs();
   // browsers slow timers down in background tabs, so catch up the moment this one is looked at again
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollJobs(); });
@@ -320,6 +346,60 @@ function card(it) {
 }
 
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+// a word's identity everywhere: trimmed, lower case (the server uses the same rule)
+const wordKey = head => head.trim().toLowerCase();
+
+// short message in the corner that goes away by itself
+let toastTimer = null;
+function notice(text) {
+  let t = $('toast');
+  if (!t) { t = el('div'); t.id = 'toast'; document.body.append(t); }
+  t.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.remove(), 5000);
+}
+const NOT_SAVED = '这次没记上，请稍后再点一次';
+
+// send a mark (vote: "up", "down" or null to take it back); true when the server confirmed it
+async function sendVote(body) {
+  try { return (await post('/api/words/vote', body)).ok; } catch { return false; }
+}
+
+// "我标过的词" at the bottom of the library: every marked word, with a way to take the mark back
+let markedWords = [];
+async function loadMarked() {
+  try {
+    const res = await fetch('/api/words');
+    markedWords = res.ok ? (await res.json()).words : [];
+  } catch { markedWords = []; }
+  renderMarked();
+}
+
+function renderMarked() {
+  const box = $('marked'), body = $('markedbody');
+  box.hidden = !markedWords.length;
+  body.textContent = '';
+  if (!markedWords.length) return;
+  box.querySelector('summary').textContent = `我标过的词（${markedWords.length}）`;
+  for (const [vote, title] of [['up', '值得学'], ['down', '太简单']]) {
+    const group = markedWords.filter(w => w.vote === vote);
+    if (!group.length) continue;
+    body.append(el('h3', '', title));
+    for (const w of group) {
+      const row = el('div', 'mw'), undo = el('button', 'ghost', '取消标记');
+      undo.onclick = async () => {
+        undo.disabled = true;
+        if (await sendVote({ head: w.head, vote: null, pos: w.pos, zh: w.zh, source: w.source || '' })) {
+          markedWords = markedWords.filter(x => x !== w);
+          renderMarked();
+        } else { undo.disabled = false; notice(NOT_SAVED); }
+      };
+      row.append(el('b', '', w.head), el('span', 'p', w.pos || ''), el('span', 'z', w.zh || ''), undo);
+      body.append(row);
+    }
+  }
+}
 
 // first click asks (the button shows `question` for a few seconds), second click runs `action`
 function twoStep(button, question, action) {
@@ -475,6 +555,23 @@ async function player(id) {
   const occ = d.entries.map(() => []);
   for (const h of hits) occ[h.e].push(h);
 
+  // the viewer's marks: word key -> "up" (worth learning) | "down" (too easy)
+  let votes = d.votes || {};
+  const THUMB = 'M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z';
+  const VOTES = [['up', '生词，挑得对（按 , ）'], ['down', '太简单（按 . ）']];
+  function voteButton(kind, title, ei) {
+    const b = el('button', 'vote ' + kind);
+    b.type = 'button';
+    b.title = title;
+    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    path.setAttribute('d', THUMB);
+    svg.append(path);
+    b.append(svg);
+    b.onclick = e => { e.stopPropagation(); onVote(ei, kind); };   // not a click on the entry: that would jump to its example
+    return b;
+  }
+
   $('total').textContent = `本集 ${d.entries.length} 个词`;
   const rows = d.entries.map((en, ei) => {
     const row = el('div', 'entry');
@@ -483,16 +580,39 @@ async function player(id) {
     const dots = el('div', 'dots');
     if (en.count <= 8) for (let k = 0; k < en.count; k++) dots.append(el('i'));
     const mean = el('div', 'mean', en.zh);
-    row.append(top, el('div', 'ipa', [en.pos, en.ipa].filter(Boolean).join(' ')), dots, mean);
+    const buttons = {}, box = el('span', 'votes'), foot = el('div', 'foot');
+    for (const [kind, title] of VOTES) box.append(buttons[kind] = voteButton(kind, title, ei));
+    foot.append(mean, box);
+    row.append(top, el('div', 'ipa', [en.pos, en.ipa].filter(Boolean).join(' ')), dots, foot);
     row.onclick = () => {
       const next = occ[ei].find(h => d.cues[h.c].s > v.currentTime + 0.05) || occ[ei][0];
       if (next) { v.currentTime = d.cues[next.c].s; v.play(); }
     };
     list.append(row);
-    return { row, dots: [...dots.children], mean };
+    return { row, dots: [...dots.children], mean, buttons, key: wordKey(en.head) };
   });
 
-  let curCue = -2, curHit = -2;
+  function showVotes() {
+    for (const r of rows) for (const [kind] of VOTES) r.buttons[kind].classList.toggle('set', votes[r.key] === kind);
+  }
+  showVotes();
+
+  // The same mark again takes it back. Shown at once, then stored; put back if the server does not confirm.
+  async function onVote(ei, kind) {
+    const en = d.entries[ei], key = wordKey(en.head), before = votes[key];
+    const vote = before === kind ? null : kind;
+    const show = v => {
+      votes = { ...votes };
+      if (v) votes[key] = v; else delete votes[key];
+      showVotes();
+    };
+    show(vote);
+    if (await sendVote({ head: en.head, vote, pos: en.pos, zh: en.zh, source: id })) return;
+    show(before);
+    notice(NOT_SAVED);
+  }
+
+  let curCue = -2, curHit = -2, lit = -1;   // lit: the entry marked as on, or -1
   function update() {
     const t = v.currentTime;
     let ci = lastAtOrBefore(d.cues, 's', t);
@@ -515,6 +635,7 @@ async function player(id) {
     if (hi !== curHit) {
       curHit = hi;
       const h = hits[hi];
+      lit = h ? h.e : -1;
       rows.forEach((r, ei) => {
         r.row.classList.toggle('on', !!h && h.e === ei);
         const done = occ[ei].filter(o => o.t <= t + 0.05).length;
@@ -560,10 +681,13 @@ async function player(id) {
   };
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const t = e.target || {};
+    if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
     const k = e.key.toLowerCase();
     if (k === ' ') v.paused ? v.play() : v.pause();
-    else if (k === 'arrowleft') jump(-1);
-    else if (k === 'arrowright') jump(1);
+    else if (k === 'arrowleft' || k === 'a') jump(-1);
+    else if (k === 'arrowright' || k === 'd') jump(1);
+    else if (k === ',' || k === '.') { if (lit >= 0) onVote(lit, k === ',' ? 'up' : 'down'); }
     else if (k === 'r') { const ci = lastAtOrBefore(d.cues, 's', v.currentTime); if (ci >= 0) { v.currentTime = d.cues[ci].s; v.play(); } }
     else if (k === 'c') store.set('hel-nozh', stage.classList.toggle('nozh') ? '1' : '0');
     else if (k === 'l') store.set('hel-nopanel', stage.classList.toggle('panel') ? '0' : '1');
