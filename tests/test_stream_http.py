@@ -21,8 +21,9 @@ def server(tmp_path, monkeypatch):
     def fake(cues, start, count, title, model, reference="", note=""):
         return {i: {"i": i, "zh": f"译{i}", "items": []} for i in range(start, start + count)}
 
-    monkeypatch.setattr(hel, "STREAM", stream.Store(tmp_path, annotate=fake, run=lambda fn: fn()))
-    monkeypatch.setattr(hel, "MARKS", learning.Marks(tmp_path / "word-feedback.json"))
+    marks = learning.Marks(tmp_path / "word-feedback.json")
+    monkeypatch.setattr(hel, "STREAM", stream.Store(tmp_path, annotate=fake, run=lambda fn: fn(), hidden=marks.hidden))
+    monkeypatch.setattr(hel, "MARKS", marks)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), hel.Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     BASE[:] = [f"http://127.0.0.1:{srv.server_address[1]}"]
@@ -122,3 +123,46 @@ def test_prime_style_id_is_accepted(server, tmp_path):
 def test_old_netflix_paths_are_gone(server):
     for path in ("open", "sync", "vote"):
         assert post(f"/api/netflix/{path}", {"id": "123"})[0] == 404
+
+
+def get(path, origin=None, host=None):
+    headers = {}
+    if origin:
+        headers["Origin"] = origin
+    if host:
+        headers["Host"] = host
+    try:
+        with HTTP.open(urllib.request.Request(BASE[0] + path, headers=headers), timeout=10) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+
+
+def test_data_endpoint_leaves_out_marked_words_and_says_the_votes(server, tmp_path, monkeypatch):
+    monkeypatch.setattr(hel, "DATA", tmp_path)
+    (tmp_path / "v1").mkdir()
+    data = {"id": "v1", "title": "T", "entries": [{"head": "Easy", "count": 1}, {"head": "hard", "count": 1}],
+            "cues": [{"s": 0, "items": [{"a": 0, "b": 0, "e": 0, "n": 0}, {"a": 1, "b": 1, "e": 1, "n": 0}]}]}
+    raw = json.dumps(data)
+    (tmp_path / "v1" / "data.json").write_text(raw, "utf-8")
+    (tmp_path / "v2").mkdir()
+    (tmp_path / "v2" / "data.json").write_text("{broken", "utf-8")
+    assert post("/api/words/vote", {"head": "easy", "vote": "down"}, origin=EXT)[0] == 200
+    s, r = get("/api/data/v1")
+    assert s == 200 and [e["head"] for e in r["entries"]] == ["hard"] and r["cues"][0]["items"] == [{"a": 1, "b": 1, "e": 0, "n": 0}]
+    assert r["votes"] == {"easy": "down"}
+    assert (tmp_path / "v1" / "data.json").read_text("utf-8") == raw
+    post("/api/words/vote", {"head": "easy", "vote": None}, origin=EXT)
+    assert [e["head"] for e in get("/api/data/v1")[1]["entries"]] == ["Easy", "hard"]
+    with HTTP.open(BASE[0] + "/api/data/v2") as r:       # unreadable: answered as before, bytes as they are
+        assert r.read() == b"{broken"
+
+
+def test_words_endpoint_lists_marks_newest_first(server):
+    assert get("/api/words") == (200, {"words": []})
+    for h in ("a", "b"):
+        post("/api/words/vote", {"head": h, "vote": "up"}, origin=EXT)
+    s, r = get("/api/words")
+    assert s == 200 and {w["head"] for w in r["words"]} == {"a", "b"}
+    assert get("/api/words", origin="https://www.netflix.com")[0] == 403
+    assert get("/api/words", host="evil.example")[0] == 403

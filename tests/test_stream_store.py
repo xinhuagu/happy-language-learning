@@ -273,3 +273,26 @@ def test_reference_names_the_site(tmp_path):
 def test_valid_id():
     assert all(stream.valid_id(v) for v in ("123", "0G0P6ZAGVW8MMVO6FNEERP69UK", "a.b_c-d", "x" * 80))
     assert not any(stream.valid_id(v) for v in ("", "..", ".x", "a/b", "a\\b", "x" * 81, "a b", 5, None))
+
+
+def test_stream_reads_the_hidden_set_at_every_reply(tmp_path):
+    hidden = set()
+    jobs = []
+
+    def fake(cues, start, count, title, model, reference="", note=""):
+        return {i: {"i": i, "zh": "译", "items": [{"text": cues[i]["words"][0], "head": "h0", "pos": "n.", "ipa": "/x/", "zh": "义"}]}
+                for i in range(start, start + count)}
+
+    st = stream.Store(tmp_path, annotate=fake, run=jobs.append, hidden=lambda: frozenset(hidden))
+    st.open("nf", "123", "T", ttml(3), None)
+    st.sync("nf", "123", 0, 3, 0)
+    drain(jobs)
+    heads = lambda r: [it["head"] for ln in r["lines"] for it in ln["items"]]
+    assert heads(st.sync("nf", "123", 0, 3, 0)) == ["h0"] * 3
+    hidden.add("h0")
+    assert heads(st.sync("nf", "123", 0, 3, 0)) == [] and len(st.sync("nf", "123", 0, 3, 0)["lines"]) == 3
+    assert [it["head"] for ln in st.open("nf", "123", "T", ttml(3), None)["lines"] for it in ln["items"]] == []
+    saved = json.loads((tmp_path / "nf-123" / "lines.json").read_text("utf-8"))
+    assert all(r["items"][0]["head"] == "h0" for r in saved.values())
+    hidden.clear()
+    assert heads(st.sync("nf", "123", 0, 3, 0)) == ["h0"] * 3

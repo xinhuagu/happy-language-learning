@@ -889,13 +889,22 @@ class Handler(BaseHTTPRequestHandler):
                                    "subs": english_subs(info), "exists": done})
         if path == "/":
             return self.send_bytes((WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if path == "/api/words" and MARKS is not None:
+            return self.send_json({"words": MARKS.listing()})
         if path == "/api/library":
             return self.send_bytes(json.dumps(library(), ensure_ascii=False).encode(), "application/json")
         if m := re.fullmatch(r"/(api/data|video)/([A-Za-z0-9_-]+)", path):
             f = DATA / m[2] / "data.json"
             if f.is_file():
                 if m[1] == "api/data":
-                    return self.send_bytes(f.read_bytes(), "application/json")
+                    raw = f.read_bytes()
+                    if MARKS is not None:
+                        try:  # words marked too easy are left out; unreadable data is answered as it is
+                            raw = json.dumps(dict(learning.without_hidden(json.loads(raw), MARKS.hidden()), votes=MARKS.votes()),
+                                             ensure_ascii=False).encode()
+                        except (ValueError, KeyError, TypeError, AttributeError):
+                            pass
+                    return self.send_bytes(raw, "application/json")
                 video = Path(json.loads(f.read_text("utf-8"))["video"])
                 if video.is_file():
                     return self.send_file(video)
@@ -905,8 +914,8 @@ class Handler(BaseHTTPRequestHandler):
 def cmd_serve(a):
     global STREAM, MARKS
     DATA.mkdir(exist_ok=True)
-    STREAM = stream.Store(DATA)
     MARKS = learning.Marks(DATA / "word-feedback.json")
+    STREAM = stream.Store(DATA, hidden=MARKS.hidden)
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     for _ in range(max(1, a.parallel)):  # each worker takes the next queued video
         threading.Thread(target=job_worker, daemon=True).start()

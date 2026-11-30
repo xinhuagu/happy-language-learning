@@ -48,3 +48,44 @@ def test_english_cues_drop_descriptions_and_time_words():
 
 def test_key_is_the_word_without_case_or_outer_space():
     assert learning.key("  Run Late ") == "run late"
+
+
+def test_hidden_matches_whatever_the_capitals_and_spaces(tmp_path):
+    m = learning.Marks(tmp_path / "w.json")
+    m.set("fancy", "down")
+    items = [{"a": 0, "b": 0, "head": "Fancy "}, {"a": 1, "b": 1, "head": "kedgeree"}]
+    assert learning.visible_items(items, m.hidden()) == [{"a": 1, "b": 1, "head": "kedgeree"}]
+    assert len(items) == 2
+
+
+def test_without_hidden_renumbers_and_keeps_the_rest():
+    data = {"title": "T", "entries": [{"head": "a", "count": 1}, {"head": "b", "count": 2}, {"head": "c", "count": 1}],
+            "cues": [{"s": 0, "items": [{"a": 0, "b": 0, "e": 1, "n": 0}]},
+                     {"s": 1, "items": [{"a": 0, "b": 0, "e": 0, "n": 0}, {"a": 2, "b": 2, "e": 2, "n": 0}, {"a": 4, "b": 4, "e": 1, "n": 1}]}]}
+    out = learning.without_hidden(data, frozenset({"b"}))
+    assert [e["head"] for e in out["entries"]] == ["a", "c"] and out["entries"][1]["count"] == 1
+    assert out["cues"][0]["items"] == [] and [it["e"] for it in out["cues"][1]["items"]] == [0, 1]
+    assert [it["n"] for it in out["cues"][1]["items"]] == [0, 0] and out["cues"][1]["s"] == 1
+    assert len(data["entries"]) == 3 and out["title"] == "T"
+    assert [it["e"] for it in data["cues"][1]["items"]] == [0, 2, 1]
+
+
+def test_a_damaged_marks_file_hides_nothing_and_lists_nothing(tmp_path):
+    path = tmp_path / "w.json"
+    path.write_text('{"x": 5, "y": {"vote": "down"}, "z": {"head": "z", "vote": "sideways"}, '
+                    '"w": {"vote": "up", "at": "soon"}}', "utf-8")
+    m = learning.Marks(path)
+    assert m.hidden() == frozenset({"y"})
+    assert m.listing() == [{"head": "y", "vote": "down", "pos": "", "zh": "", "source": "", "at": 0},
+                           {"head": "w", "vote": "up", "pos": "", "zh": "", "source": "", "at": 0}]
+    path.write_text("[1, 2]", "utf-8")
+    assert learning.Marks(path).hidden() == frozenset() and learning.Marks(path).listing() == []
+
+
+def test_listing_is_newest_first(tmp_path):
+    t = iter([5, 9, 7])
+    m = learning.Marks(tmp_path / "w.json", clock=lambda: next(t))
+    for h, v in (("a", "up"), ("b", "down"), ("c", "up")):
+        m.set(h, v, "n.", "义", "nf-1")
+    assert [w["head"] for w in m.listing()] == ["b", "c", "a"]
+    assert m.listing()[0] == {"head": "b", "vote": "down", "pos": "n.", "zh": "义", "source": "nf-1", "at": 9}

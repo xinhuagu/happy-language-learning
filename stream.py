@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import annotate
-from learning import english_cues, write_json
+from learning import english_cues, visible_items, write_json
 from subtitles import fallback_zh, parse_ttml
 from annotate import OFFICIAL_NOTE, Declined, locate
 
@@ -78,8 +78,9 @@ class Store:
     only those are sent to Claude, and a line that has been dealt with is never sent again."""
 
     def __init__(self, data_dir, annotate=annotate.annotate_lines, model="sonnet", workers=WORKERS,
-                 run=None, clock=time.monotonic):
+                 run=None, clock=time.monotonic, hidden=lambda: frozenset()):
         self.dir, self.annotate, self.model, self.workers, self.clock = Path(data_dir), annotate, model, workers, clock
+        self.hidden = hidden  # the words not to hand out, asked again for every reply
         self.run = run or ThreadPoolExecutor(workers).submit
         self.lock = threading.Lock()
         self.episodes = {}
@@ -132,7 +133,12 @@ class Store:
                 # the name could not be read when the episode was first opened, or the site renamed it
                 ep.title = title
                 write_json(self._folder(site, vid) / "cues.json", {"title": title, "sha": sha, "cues": ep.cues, "zh": ep.zh})
-            return {"cues": ep.cues, "lines": [ep.lines[i] for i in sorted(ep.lines)], "seq": ep.seq}
+            return {"cues": ep.cues, "lines": self._shown([ep.lines[i] for i in sorted(ep.lines)]), "seq": ep.seq}
+
+    def _shown(self, lines):
+        """Copies of the lines without the hidden words; what is kept in memory and on disk stays whole."""
+        hidden = self.hidden()
+        return [dict(r, items=visible_items(r["items"], hidden)) for r in lines]
 
     def sync(self, site, vid, start, end, since):
         with self.lock:
@@ -146,7 +152,7 @@ class Store:
             ep.touched = self.ticks
             jobs = self._pick()
             newer = sorted(i for i, n in ep.stamp.items() if n > since or since > ep.seq)
-            reply = {"seq": ep.seq, "lines": [ep.lines[i] for i in newer],
+            reply = {"seq": ep.seq, "lines": self._shown([ep.lines[i] for i in newer]),
                      "error": "claude" if self.failures >= 2 else None}
         for job in jobs:
             self.run(job)
