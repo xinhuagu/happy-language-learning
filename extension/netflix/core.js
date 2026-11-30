@@ -119,7 +119,16 @@
     return current === clicked ? null : clicked;
   }
 
-  const HELCore = { lastAtOrBefore, pickTracks, chooseCapture, latestCapture, restoreTarget, cueAt, wantRange, jumpTarget,
+  // What is playing, for the translator: "show - episode", or the film's title. `video` is Netflix's
+  // description of a title (not a public format: anything may be missing, and then less is said).
+  function titleOf(video, movieId) {
+    if (!video || typeof video.title !== "string") return "";
+    const seasons = Array.isArray(video.seasons) ? video.seasons : [];
+    const ep = seasons.flatMap(s => (s && Array.isArray(s.episodes) ? s.episodes : [])).find(e => e && String(e.id) === String(movieId));
+    return ep && typeof ep.title === "string" && ep.title && ep.title !== video.title ? `${video.title} - ${ep.title}` : video.title;
+  }
+
+  const HELCore = { titleOf, lastAtOrBefore, pickTracks, chooseCapture, latestCapture, restoreTarget, cueAt, wantRange, jumpTarget,
                     zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote };
   globalThis.HELCore = HELCore;
   if (typeof module !== "undefined") module.exports = HELCore;

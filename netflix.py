@@ -210,6 +210,10 @@ class Store:
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / "lines.json").unlink(missing_ok=True)
                 _write(folder / "cues.json", {"title": title, "sha": sha, "cues": cues, "zh": zh})
+            elif title and title != ep.title:
+                # the name could not be read when the episode was first opened, or Netflix renamed it
+                ep.title = title
+                _write(self.dir / f"nf-{vid}" / "cues.json", {"title": title, "sha": sha, "cues": ep.cues, "zh": ep.zh})
             return {"cues": ep.cues, "lines": [ep.lines[i] for i in sorted(ep.lines)], "seq": ep.seq}
 
     def sync(self, vid, start, end, since):

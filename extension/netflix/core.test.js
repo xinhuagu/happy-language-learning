@@ -91,3 +91,14 @@ test("comma and full stop mark the current word", () => {   // neighbours on Ger
   assert.equal(k(".", { target: { tagName: "INPUT" } }), null);
   assert.equal(k(";"), null);
 });
+
+test("titleOf names the show and the episode being played", () => {
+  const show = { title: "瑞克和莫蒂", type: "show", currentEpisode: 80098734,
+                 seasons: [{ seq: 1, episodes: [{ id: 80098733, title: "试播集" }, { id: 80098734, title: "割草机狗" }] }] };
+  assert.equal(C.titleOf(show, "80098733"), "瑞克和莫蒂 - 试播集");      // the episode asked for, not the one the account is on
+  assert.equal(C.titleOf(show, "1"), "瑞克和莫蒂");
+  assert.equal(C.titleOf({ title: "Sinners", type: "movie" }, "5"), "Sinners");
+  assert.equal(C.titleOf({ title: "X", seasons: [{ episodes: [{ id: 7, title: "X" }] }] }, "7"), "X");
+  for (const junk of [null, undefined, "x", {}, { title: 5 }, { title: "A", seasons: "no" }]) assert.equal(typeof C.titleOf(junk, "1"), "string");
+  assert.equal(C.titleOf(null, "1"), "");
+});

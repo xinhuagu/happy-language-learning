@@ -204,3 +204,17 @@ def test_placeholder_lines_saved_earlier_are_asked_again_after_restart(tmp_path)
     drain(jobs2)
     assert calls == [(2, 2)]
     assert [r["zh"] for r in st2.sync("123", 0, 5, 0)["lines"]] == ["译0", "译1", "译2", "译3", "译4"]
+
+
+def test_title_learned_later_is_kept_and_used(tmp_path):
+    seen = []
+    st = netflix.Store(tmp_path, annotate=lambda cues, start, count, title, model, **kw: seen.append(title) or {},
+                       run=lambda job: job(), clock=lambda: 0.0)
+    st.open("123", "", ttml(5), None)                 # opened when the title could not be read
+    st.open("123", "瑞克和莫蒂 - 试播集", ttml(5), None)
+    st.open("123", "", ttml(5), None)                 # a later failure to read it does not wipe it
+    st.sync("123", 0, 5, 0)
+    assert seen == ["瑞克和莫蒂 - 试播集"]
+    st2 = netflix.Store(tmp_path, annotate=lambda *a, **kw: {}, run=lambda job: None, clock=lambda: 0.0)
+    st2.open("123", "", ttml(5), None)
+    assert st2.episodes["123"].title == "瑞克和莫蒂 - 试播集"

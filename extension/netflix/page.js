@@ -57,14 +57,18 @@
     post({ event: "movie", movieId });
   }, 500);
 
-  function title(vp, id) {
+  // The name of what is playing ("" when it cannot be found out): from the player when it says, else
+  // from the description of the title that Netflix's own pages load. The player has stopped saying.
+  async function title(vp, id) {
     try {
       const md = vp.getVideoMetadata(Number(id));
-      const v = md && (md._video || md.video);
-      if (!v) return "";
-      const show = String(v.title || "");
-      const ep = v.currentEpisode && (v.seasons || []).flatMap(s => s.episodes || []).find(e => e.id === v.currentEpisode);
-      return ep && ep.title && ep.title !== show ? `${show} - ${ep.title}` : show;
+      const named = HELCore.titleOf(md && (md._video || md.video), id);
+      if (named) return named;
+    } catch {}
+    try {
+      const res = await fetch(`/nq/website/memberapi/release/metadata?movieid=${encodeURIComponent(id)}`,
+                              { credentials: "same-origin", signal: AbortSignal.timeout(4000) });
+      return res.ok ? HELCore.titleOf((await res.json()).video, id) : "";
     } catch {
       return "";
     }
@@ -151,7 +155,7 @@
     }
     lastDoneAt = Date.now();
     if (!out.en) return { ok: false, error: "timeout" };
-    return { ok: true, movieId: id, title: title(vp, id), en: out.en, zh: out.zh };
+    return { ok: true, movieId: id, title: await title(vp, id), en: out.en, zh: out.zh };
   }
 
   window.addEventListener("message", async e => {
