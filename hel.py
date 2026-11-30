@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import learning
 import netflix
 from annotate import REFERENCE, Declined, annotate_lines, locate, norm
 
@@ -289,7 +290,7 @@ def assemble(cues, annotated):
             if not span or not head:
                 dropped += 1
                 continue
-            key = head.lower()
+            key = learning.key(head)
             if key not in index:
                 index[key] = len(entries)
                 entries.append({"head": head, "pos": it.get("pos", ""), "ipa": it.get("ipa", ""),

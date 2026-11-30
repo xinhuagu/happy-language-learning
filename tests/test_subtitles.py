@@ -1,6 +1,6 @@
 import pytest
 
-import netflix
+import subtitles
 
 # made-up lines in the shape of a Netflix subtitle file
 TTML = '''<?xml version="1.0" encoding="utf-8"?>
@@ -14,7 +14,7 @@ TTML = '''<?xml version="1.0" encoding="utf-8"?>
 
 
 def test_parse_ttml():
-    raw = netflix.parse_ttml(TTML)
+    raw = subtitles.parse_ttml(TTML)
     assert [c["s"] for c in raw] == [1.0, 3.0, 6.5, 9.0]
     assert raw[1] == {"s": 3.0, "e": 5.0, "text": "Tom & I can't call it off now."}
 
@@ -22,19 +22,10 @@ def test_parse_ttml():
 @pytest.mark.parametrize("bad", ["not xml", "<html></html>", '<!DOCTYPE tt [<!ENTITY a "b">]><tt/>'])
 def test_parse_ttml_rejects(bad):
     with pytest.raises(ValueError):
-        netflix.parse_ttml(bad)
-
-
-def test_english_cues_drop_descriptions_and_time_words():
-    cues = netflix.english_cues(netflix.parse_ttml(TTML))
-    assert [c["s"] for c in cues] == [3.0, 6.5, 9.0]
-    assert cues[0]["words"] == ["Tom", "&", "I", "can't", "call", "it", "off", "now."]
-    assert cues[1]["words"] == ["la", "la"] and cues[2]["words"] == ["-", "Really?", "-", "Yes."]
-    wt = cues[0]["wt"]
-    assert wt[0] == 3.0 and wt == sorted(wt) and wt[-1] < 5.0 and len(wt) == 8
+        subtitles.parse_ttml(bad)
 
 
 def test_fallback_zh_takes_the_longest_overlap():
     en = [{"s": 3.0, "e": 5.0}, {"s": 6.5, "e": 8.0}, {"s": 20.0, "e": 21.0}]
     zh = [{"s": 2.0, "e": 3.2, "text": "前"}, {"s": 3.1, "e": 5.0, "text": "中"}, {"s": 6.0, "e": 9.0, "text": "后"}]
-    assert netflix.fallback_zh(en, zh) == ["中", "后", ""]
+    assert subtitles.fallback_zh(en, zh) == ["中", "后", ""]

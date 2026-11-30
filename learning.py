@@ -1,0 +1,72 @@
+"""What is learned from the words of a subtitle line: how a line is split into words, what makes two
+entries the same word, and the viewer's marks on word-list entries.
+"""
+import json
+import os
+import re
+import threading
+import time
+from pathlib import Path
+
+
+def english_cues(raw):
+    """Spoken English lines, cleaned the way hel.srt_cues cleans an .srt: [sound descriptions] and music
+    notes go, lines left without a letter are dropped. A subtitle line has no per-word timing, so the
+    words are spread across it by length."""
+    cues = []
+    for c in raw:
+        words = re.sub(r"\[[^\]]*\]", "", c["text"]).replace("♪", " ").split()
+        if not re.search(r"[A-Za-z]", " ".join(words)):
+            continue
+        s, e = c["s"], c["e"]
+        total, acc, wt = sum(len(w) + 1 for w in words), 0, []
+        for w in words:
+            wt.append(round(s + (e - s) * acc / total, 2))
+            acc += len(w) + 1
+        cues.append({"s": s, "e": e, "words": words, "wt": wt})
+    return cues
+
+
+def key(head):
+    """A word's identity: the head without case or outer space. Marks and the word list both use it."""
+    return head.strip().lower()
+
+
+def _write(path, obj):
+    """Replace the file in one step, so a crash never leaves half of it."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False), "utf-8")
+    os.replace(tmp, path)
+
+
+class Marks:
+    """The viewer's marks on word-list entries, one per word, in a single file: "up" (a word worth
+    learning, well picked) or "down" (too easy). Nothing is recorded unless they click. Kept with enough
+    around each word (part of speech, meaning, where it was seen) to judge their level from later."""
+
+    def __init__(self, path, clock=time.time):
+        self.path, self.clock, self.lock = Path(path), clock, threading.Lock()
+        try:
+            self.words = json.loads(self.path.read_text("utf-8"))
+        except (OSError, ValueError):
+            self.words = {}  # no file yet, or one damaged by hand: start empty rather than refuse to run
+        if not isinstance(self.words, dict):
+            self.words = {}
+
+    def votes(self):
+        with self.lock:
+            return {key: w["vote"] for key, w in self.words.items() if isinstance(w, dict) and w.get("vote") in ("up", "down")}
+
+    def set(self, head, vote, pos="", zh="", source=""):
+        """Record `vote` ("up", "down", or None to take a mark back) for the word `head`."""
+        if not isinstance(head, str) or not head.strip() or len(head) > 80 or vote not in ("up", "down", None):
+            raise ValueError("bad vote")
+        word = key(head)  # the same key the word list groups entries by
+        with self.lock:
+            if vote is None:
+                self.words.pop(word, None)
+            else:
+                self.words[word] = {"head": head.strip(), "vote": vote, "pos": str(pos or ""), "zh": str(zh or ""),
+                                   "source": str(source or ""), "at": int(self.clock())}
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            _write(self.path, self.words)

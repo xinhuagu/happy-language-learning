@@ -1,105 +1,18 @@
 """Netflix mode: subtitles read from the Netflix player by the browser extension are translated and
 annotated here, line by line, while the episode plays. The video itself never leaves Netflix.
 """
-import bisect
 import functools
 import hashlib
 import json
-import os
-import re
 import threading
 import time
-import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import annotate
+from learning import Marks as Feedback, _write, english_cues  # Feedback goes when this module does
+from subtitles import fallback_zh, parse_ttml
 from annotate import OFFICIAL_NOTE, Declined, locate
-
-
-# ---------------------------------------------------------------- subtitle files (TTML)
-
-def _local(tag):
-    return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
-
-
-def _seconds(value, tick_rate):
-    if value.endswith("t"):
-        return int(value[:-1]) / tick_rate
-    sec = 0.0
-    for part in value.rstrip("s").split(":"):
-        sec = sec * 60 + float(part)
-    return sec
-
-
-def _text(el):
-    """All text inside a <p>; a <br/> is a space, other tags (spans for italics, positioning) vanish."""
-    out = [el.text or ""]
-    for child in el:
-        out.append(" " if _local(child.tag) == "br" else _text(child))
-        out.append(child.tail or "")
-    return "".join(out)
-
-
-def parse_ttml(xml):
-    """Subtitle lines of a Netflix TTML file: [{"s": seconds, "e": seconds, "text": str}], in time order."""
-    if not isinstance(xml, str) or re.search(r"<!(DOCTYPE|ENTITY)", xml, re.I):
-        raise ValueError("not a subtitle file")  # a subtitle file declares no entities; refuse rather than expand them
-    try:
-        root = ET.fromstring(xml)
-    except ET.ParseError as e:
-        raise ValueError(f"not a subtitle file: {e}") from None
-    if _local(root.tag) != "tt":
-        raise ValueError("not a subtitle file")
-    rate = next((float(v) for k, v in root.attrib.items() if _local(k) == "tickRate"), 10_000_000.0)
-    cues = []
-    for p in root.iter():
-        if _local(p.tag) != "p":
-            continue
-        try:
-            s, e = _seconds(p.attrib["begin"], rate), _seconds(p.attrib["end"], rate)
-        except (KeyError, ValueError):
-            continue
-        text = " ".join(_text(p).split())
-        if text:
-            cues.append({"s": round(s, 2), "e": round(e, 2), "text": text})
-    return sorted(cues, key=lambda c: c["s"])
-
-
-def english_cues(raw):
-    """Spoken English lines, cleaned the way hel.srt_cues cleans an .srt: [sound descriptions] and music
-    notes go, lines left without a letter are dropped. A subtitle line has no per-word timing, so the
-    words are spread across it by length."""
-    cues = []
-    for c in raw:
-        words = re.sub(r"\[[^\]]*\]", "", c["text"]).replace("♪", " ").split()
-        if not re.search(r"[A-Za-z]", " ".join(words)):
-            continue
-        s, e = c["s"], c["e"]
-        total, acc, wt = sum(len(w) + 1 for w in words), 0, []
-        for w in words:
-            wt.append(round(s + (e - s) * acc / total, 2))
-            acc += len(w) + 1
-        cues.append({"s": s, "e": e, "words": words, "wt": wt})
-    return cues
-
-
-def fallback_zh(en, zh):
-    """For each English line, the Chinese line on screen for most of the same time ("" when none is):
-    what is shown until the line has its own translation."""
-    zh = sorted(zh, key=lambda z: z["s"])
-    starts = [z["s"] for z in zh]
-    out = []
-    for c in en:
-        best, text = 0.0, ""
-        # only lines that start before this one ends, and not so long before that they must be over
-        # (no subtitle line stays up for half a minute); a film has well over a thousand of each
-        for z in zh[bisect.bisect_left(starts, c["s"] - 30):bisect.bisect_left(starts, c["e"])]:
-            overlap = min(c["e"], z["e"]) - max(c["s"], z["s"])
-            if overlap > best:
-                best, text = overlap, z["text"]
-        out.append(text)
-    return out
 
 
 # ---------------------------------------------------------------- one episode at a time, line by line
@@ -116,13 +29,6 @@ ZH_REFERENCE = """
 
 请用它确定人名和专有名词的译法、称谓、语气和语境。译文仍然要逐行对应上面的英文行，不要照搬参考译文的断句。
 """
-
-
-def _write(path, obj):
-    """Replace the file in one step, so a crash never leaves half of it."""
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False), "utf-8")
-    os.replace(tmp, path)
 
 
 class _Episode:
@@ -291,38 +197,3 @@ class Store:
                 items.append({"a": span[0], "b": span[1], "head": head, "pos": str(it.get("pos") or ""),
                               "ipa": str(it.get("ipa") or ""), "zh": str(it.get("zh") or "")})
         return {"i": i, "zh": str(ann.get("zh") or ""), "items": sorted(items, key=lambda x: x["a"])}
-
-
-# ---------------------------------------------------------------- what the viewer says about the words picked
-
-class Feedback:
-    """The viewer's marks on word-list entries, one per word, in a single file: "up" (a word worth
-    learning, well picked) or "down" (too easy). Nothing is recorded unless they click. Kept with enough
-    around each word (part of speech, meaning, where it was seen) to judge their level from later."""
-
-    def __init__(self, path, clock=time.time):
-        self.path, self.clock, self.lock = Path(path), clock, threading.Lock()
-        try:
-            self.words = json.loads(self.path.read_text("utf-8"))
-        except (OSError, ValueError):
-            self.words = {}  # no file yet, or one damaged by hand: start empty rather than refuse to run
-        if not isinstance(self.words, dict):
-            self.words = {}
-
-    def votes(self):
-        with self.lock:
-            return {key: w["vote"] for key, w in self.words.items() if isinstance(w, dict) and w.get("vote") in ("up", "down")}
-
-    def set(self, head, vote, pos="", zh="", source=""):
-        """Record `vote` ("up", "down", or None to take a mark back) for the word `head`."""
-        if not isinstance(head, str) or not head.strip() or len(head) > 80 or vote not in ("up", "down", None):
-            raise ValueError("bad vote")
-        key = head.strip().lower()  # the same key the word list groups entries by
-        with self.lock:
-            if vote is None:
-                self.words.pop(key, None)
-            else:
-                self.words[key] = {"head": head.strip(), "vote": vote, "pos": str(pos or ""), "zh": str(zh or ""),
-                                   "source": str(source or ""), "at": int(self.clock())}
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            _write(self.path, self.words)
