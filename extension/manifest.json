@@ -45,35 +45,6 @@
         "sites/netflix/site.css"
       ],
       "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://www.amazon.de/gp/video/*",
-        "https://www.amazon.de/-/*/gp/video/*"
-      ],
-      "js": [
-        "sites/prime/tracks.js",
-        "sites/prime/page.js"
-      ],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": [
-        "https://www.amazon.de/gp/video/*",
-        "https://www.amazon.de/-/*/gp/video/*"
-      ],
-      "js": [
-        "learn/core.js",
-        "learn/overlay.js",
-        "sites/prime/site.js",
-        "learn/controller.js"
-      ],
-      "css": [
-        "learn/overlay.css",
-        "sites/prime/site.css"
-      ],
-      "run_at": "document_idle"
     }
   ],
   "action": {
