@@ -70,24 +70,34 @@
     return seen.filter(e => isObj(e) && Number.isFinite(e.durationMs) && Math.abs(e.durationMs / 1000 - videoSeconds) <= 1.5).pop() || null;
   }
 
-  // Which title is playing. Several replies can fit one duration (a prefetched next episode, another
-  // episode's data in the same page session), so once a title was picked it is kept while the same
-  // <video> element plays:
+  // Which title is playing. A page can ask for several titles (a trailer next to the film, a prefetched
+  // next episode), and the video carries no title id, so replies are told apart by length. Once a title
+  // was picked it is kept while the same source plays in the same <video> element (sameSource):
   //  - at that title's length (±1.5 s), even when a newer reply fits it too (a prefetched next episode);
   //  - longer than that (an ad spliced in), unless a reply newer than the title's own fits the new length:
   //    then that title has started in the same <video> (an ad brings no reply of its own).
-  // Shorter by more than 1.5 s, another <video> or nothing kept: the newest reply that fits the length.
-  function currentTitle(previous, seen, videoSeconds, sameVideo) {
+  // Otherwise (shorter by more than 1.5 s, a new source, another <video>, nothing kept) the newest reply
+  // that fits the length; when `ended` is given (the reply of the title followed until its source ended or
+  // nothing played) only a reply newer than it counts: the old title's own reply fits a next episode of
+  // the same length too, so without a newer one nothing is playing yet.
+  function currentTitle(previous, seen, videoSeconds, sameSource, ended = null) {
     if (!Array.isArray(seen) || !Number.isFinite(videoSeconds) || videoSeconds <= 0) return null;
     const fitsLength = e => isObj(e) && typeof e.titleId === "string" && Number.isFinite(e.durationMs) && Math.abs(e.durationMs / 1000 - videoSeconds) <= 1.5;
-    const fits = seen.filter(fitsLength);
-    const own = sameVideo && previous !== null ? titleReply(seen, previous, videoSeconds) : null;
+    const own = sameSource && previous !== null ? titleReply(seen, previous, videoSeconds) : null;
     if (own) {
       if (fitsLength(own)) return previous;
       const newer = seen.slice(seen.lastIndexOf(own) + 1).filter(fitsLength);
       return newer.length ? newer[newer.length - 1].titleId : previous;
     }
+    const fits = seen.slice(ended === null ? 0 : seen.lastIndexOf(ended) + 1).filter(fitsLength);
     return fits.length ? fits[fits.length - 1].titleId : null;
+  }
+
+  // Whether the video now playing ({ video, src, loads }) is the one a title was picked for: the same
+  // element, the same source address, and no new load started in it since (loads counts its "emptied"
+  // and "loadstart" events). A next episode can load into the same element.
+  function sameSource(kept, current) {
+    return isObj(kept) && isObj(current) && kept.video === current.video && kept.src === current.src && kept.loads === current.loads;
   }
 
   // The newest reply of title `id` that a video of this length can belong to: not longer than the video by
@@ -95,16 +105,6 @@
   function titleReply(seen, id, videoSeconds) {
     if (!Array.isArray(seen) || !Number.isFinite(videoSeconds)) return null;
     return seen.filter(e => isObj(e) && e.titleId === id && Number.isFinite(e.durationMs) && e.durationMs / 1000 <= videoSeconds + 1.5).pop() || null;
-  }
-
-  // What to announce as playing. An id is announced at once; "nothing" at once when the player is closed,
-  // but while it is open a moment without a usable duration (a seek, a buffering stall) is waited out:
-  // the previous id stays until `limit` polls in a row found nothing.
-  function announce(state, id, playerOpen, limit = 6) {
-    if (id !== null) return { movieId: id, idle: 0 };
-    if (!playerOpen) return { movieId: null, idle: 0 };
-    const idle = state.idle + 1;
-    return { movieId: idle >= limit ? null : state.movieId, idle };
   }
 
   // The title a playback request is for, only if it is safe to use as a key.
@@ -122,7 +122,7 @@
     return documentTitle.replace(/^Watch /, "").replace(/ \| Prime Video$/, "").trim();
   }
 
-  const HELPrime = { pickSubtitles, shiftSeconds, timeline, summarize, matchReply, currentTitle, titleReply, announce, titleId, titleFromDocument };
+  const HELPrime = { pickSubtitles, shiftSeconds, timeline, summarize, matchReply, currentTitle, sameSource, titleReply, titleId, titleFromDocument };
   globalThis.HELPrime = HELPrime;
   if (typeof module !== "undefined") module.exports = HELPrime;
 })();

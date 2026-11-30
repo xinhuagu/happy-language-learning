@@ -144,13 +144,36 @@ test("currentTitle takes the newest match when the video changes or the old titl
   assert.equal(P.currentTitle("A", null, 10, true), null);
 });
 
-test("announce waits out a missing duration while the player is open, not when it is closed", () => {
-  let s = { movieId: "A", idle: 0 };
-  assert.deepEqual(P.announce(s, "B", true), { movieId: "B", idle: 0 });
-  assert.deepEqual(P.announce(s, null, false), { movieId: null, idle: 0 });
-  for (let i = 1; i <= 5; i++) { s = P.announce(s, null, true); assert.equal(s.movieId, "A"); }
-  s = P.announce(s, null, true);
-  assert.equal(s.movieId, null);
-  s = { movieId: "A", idle: 3 };
-  assert.equal(P.announce(s, "A", true).idle, 0);
+test("currentTitle: a new source in the same <video> is a new title, named only by a newer reply", () => {
+  const a = rep("A", 3756006);
+  // the same source, grown by an ad, no newer reply fits: still A
+  assert.equal(P.currentTitle("A", [a], 3870.12, true, null), "A");
+  // the source changed and B's reply (longer) came after A's: B
+  const longer = rep("B", 4012345);
+  assert.equal(P.currentTitle(null, [a, longer], 4012.345, false, a), "B");
+  // the source changed, B as long as A (within 1.5 s): A's reply fits too, but B's is the newer one
+  const same = rep("B", 3756500);
+  assert.equal(P.currentTitle(null, [a, same], 3756.006, false, a), "B");
+  assert.equal(P.currentTitle(null, [a, same, rep("C", 3756006)], 3756.006, false, a), "C");   // several newer: the newest
+  // the source changed and no newer reply fits (yet): nothing, not A again
+  assert.equal(P.currentTitle(null, [a], 3756.006, false, a), null);
+  assert.equal(P.currentTitle(null, [same, a], 3756.006, false, a), null);   // B's reply came before A's
+  assert.equal(P.currentTitle(null, [a, rep("C", 2000000)], 3756.006, false, a), null);
+  // A's reply has dropped out of the remembered ones: every one left is newer
+  assert.equal(P.currentTitle(null, [same], 3756.006, false, a), "B");
+  // a prefetched reply of the same length while the same source plays on: no switch
+  assert.equal(P.currentTitle("A", [a, same], 3756.006, true, null), "A");
+});
+
+test("sameSource: the same element, source address and number of loads", () => {
+  const v = {}, w = {};
+  const kept = { video: v, src: "blob:https://www.amazon.de/1", loads: 1, id: "A" };
+  assert.equal(P.sameSource(kept, { video: v, src: "blob:https://www.amazon.de/1", loads: 1 }), true);
+  assert.equal(P.sameSource(kept, { video: v, src: "blob:https://www.amazon.de/2", loads: 1 }), false);   // a new source
+  assert.equal(P.sameSource(kept, { video: v, src: "blob:https://www.amazon.de/1", loads: 3 }), false);   // reloaded
+  assert.equal(P.sameSource(kept, { video: w, src: "blob:https://www.amazon.de/1", loads: 1 }), false);   // another element
+  for (const j of [null, undefined, "x"]) {
+    assert.equal(P.sameSource(j, kept), false);
+    assert.equal(P.sameSource(kept, j), false);
+  }
 });

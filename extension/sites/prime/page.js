@@ -103,30 +103,58 @@
     }
   }
 
-  // The reply that belongs to the playing video. Replies are told apart by length (the video's duration
-  // equals the title's full duration until an ad is spliced in), because the video itself carries no title
-  // id. Once a title is picked it is kept for as long as the same <video> plays and has not become shorter:
-  // a reply for another title of nearly the same length (a prefetched next episode) must not switch it
-  // mid-episode, and the video growing by an ad is still the same title.
-  let lastVideo = null;
-  function playing() {
-    const pl = player();
-    if (!pl) return null;
-    const id = HELPrime.currentTitle(movieId, seen, pl.video.duration, pl.video === lastVideo);
-    const reply = id === null ? null : HELPrime.titleReply(seen, id, pl.video.duration);
-    return reply ? { ...pl, id, reply } : null;
+  // Loads started in each content <video>: a next episode can be loaded into the same element, and the
+  // element says so with "emptied" / "loadstart". Listened to once per element; only a counter is kept.
+  const loads = new WeakMap();
+  function source(video) {
+    if (!loads.has(video)) {
+      loads.set(video, 0);
+      const bump = () => { try { loads.set(video, loads.get(video) + 1); } catch {} };
+      try {
+        video.addEventListener("emptied", bump);
+        video.addEventListener("loadstart", bump);
+      } catch {}
+    }
+    let src = "";
+    try { src = String(video.currentSrc || ""); } catch {}
+    return { video, src, loads: loads.get(video) };
   }
 
-  let movieId = null, state = { movieId: null, idle: 0 };
+  // The reply that belongs to the playing video. Replies are told apart by length (the video's duration
+  // equals the title's full duration until an ad is spliced in), because the video itself carries no title
+  // id. Once a title is picked it is kept for as long as the same source plays in the same <video> (see
+  // HELPrime.currentTitle): a reply for another title of nearly the same length (a prefetched next episode)
+  // must not switch it mid-episode, and the video growing by an ad is still the same title. When that
+  // source ends (a new one is loaded, or a poll finds nothing playing) the title is let go, and only a
+  // reply newer than its own can name what plays next.
+  let followed = null;   // { video, src, loads, id, reply }: the title picked and the source it was picked in
+  let ended = null;      // the reply of the title followed before, once its source ended
+  function playing() {
+    const pl = player();
+    const now = pl ? source(pl.video) : null;
+    const same = HELPrime.sameSource(followed, now);
+    if (followed && !same) { ended = followed.reply; followed = null; }
+    if (!pl) return null;
+    const d = pl.video.duration;
+    const id = HELPrime.currentTitle(same ? followed.id : null, seen, d, same, ended);
+    const reply = id === null ? null : HELPrime.titleReply(seen, id, d);
+    if (!reply) {
+      if (followed) { ended = followed.reply; followed = null; }
+      return null;
+    }
+    followed = { ...now, id, reply };
+    return { ...pl, id, reply };
+  }
+
+  // What plays is announced when it changes; nothing playing is announced at once, so the overlay of a
+  // title never stays up over the next one while that one's reply is still awaited.
+  let movieId = null;
   setInterval(() => {
     try {
       const p = playing();
-      if (p) lastVideo = p.video;
-      // a moment without a usable duration while the player is open does not count as "stopped"
-      const open = !!document.getElementById("dv-web-player")?.classList.contains("dv-player-fullscreen");
-      state = HELPrime.announce(state, p ? p.id : null, open);
-      if (state.movieId === movieId) return;
-      movieId = state.movieId;
+      const id = p ? p.id : null;
+      if (id === movieId) return;
+      movieId = id;
       post({ event: "movie", movieId });
     } catch {}
   }, 500);
