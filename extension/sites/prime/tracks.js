@@ -1,4 +1,4 @@
-// Prime Video's subtitle files, clock shift and title: the decisions that need neither the page nor the
+// Prime Video's subtitle files, timeline and title: the decisions that need neither the page nor the
 // extension APIs, so the page-world script can use them and `node --test extension/sites/prime/tracks.test.js` can test them.
 (() => {
   const isObj = v => v !== null && typeof v === "object";
@@ -31,7 +31,17 @@
     return ms / 1000;
   }
 
-  // What one GetVodPlaybackResources reply tells: how long the title is, its subtitle files, the shift.
+  // The video's timeline for HELCore (lead, breaks, length, in seconds): the programme is played as several
+  // Main items with ad breaks between them, and the ads are spliced into the video only as the playhead
+  // gets near (the video's duration grows then). A break is where a Main item after the first starts.
+  function timeline(playlist, fullTitleDurationMs) {
+    if (!Number.isFinite(fullTitleDurationMs) || fullTitleDurationMs <= 0) return null;
+    const mains = (Array.isArray(playlist) ? playlist : []).filter(i => isObj(i) && i.type === "Main");
+    const breaks = mains.slice(1).filter(i => Number.isFinite(i.startMs) && i.startMs > 0).map(i => i.startMs / 1000);
+    return { lead: shiftSeconds(playlist), breaks, length: fullTitleDurationMs / 1000 };
+  }
+
+  // What one GetVodPlaybackResources reply tells: how long the title is, its subtitle files, its timeline.
   // A reply without a duration (an error, something else) is not one we can use.
   function summarize(reply) {
     if (!isObj(reply)) return null;
@@ -39,7 +49,7 @@
     if (!isObj(urls) || !Number.isFinite(urls.fullTitleDurationMs)) return null;
     const tt = isObj(reply.timedTextUrls) ? reply.timedTextUrls : {};
     const list = isObj(tt.result) && Array.isArray(tt.result.subtitleUrls) ? tt.result.subtitleUrls : tt.subtitleUrls;
-    return { durationMs: urls.fullTitleDurationMs, subtitles: Array.isArray(list) ? list : [], shift: shiftSeconds(urls.intraTitlePlaylist) };
+    return { durationMs: urls.fullTitleDurationMs, subtitles: Array.isArray(list) ? list : [], timeline: timeline(urls.intraTitlePlaylist, urls.fullTitleDurationMs) };
   }
 
   // A page can ask for several titles (a trailer next to the film). The reply of the video that plays is
@@ -51,13 +61,20 @@
 
   // Which title is playing. Several replies can fit one duration (a prefetched next episode, another
   // episode's data in the same page session), so once a title was picked it is kept while the same
-  // <video> still plays at the same duration and that title's reply is still among the matches; only
-  // otherwise the newest match is taken.
+  // <video> element plays and its duration is not below that title's length by more than 1.5 s: a longer
+  // video is the same title with an ad spliced in. Otherwise the newest reply that fits the length is taken.
   function currentTitle(previous, seen, videoSeconds, sameVideo) {
     if (!Array.isArray(seen) || !Number.isFinite(videoSeconds) || videoSeconds <= 0) return null;
+    if (sameVideo && previous !== null && titleReply(seen, previous, videoSeconds)) return previous;
     const fits = seen.filter(e => isObj(e) && typeof e.titleId === "string" && Number.isFinite(e.durationMs) && Math.abs(e.durationMs / 1000 - videoSeconds) <= 1.5);
-    if (sameVideo && previous !== null && fits.some(e => e.titleId === previous)) return previous;
     return fits.length ? fits[fits.length - 1].titleId : null;
+  }
+
+  // The newest reply of title `id` that a video of this length can belong to: not longer than the video by
+  // more than 1.5 s (the video can be longer: ads spliced in).
+  function titleReply(seen, id, videoSeconds) {
+    if (!Array.isArray(seen) || !Number.isFinite(videoSeconds)) return null;
+    return seen.filter(e => isObj(e) && e.titleId === id && Number.isFinite(e.durationMs) && e.durationMs / 1000 <= videoSeconds + 1.5).pop() || null;
   }
 
   // What to announce as playing. An id is announced at once; "nothing" at once when the player is closed,
@@ -85,7 +102,7 @@
     return documentTitle.replace(/^Watch /, "").replace(/ \| Prime Video$/, "").trim();
   }
 
-  const HELPrime = { pickSubtitles, shiftSeconds, summarize, matchReply, currentTitle, announce, titleId, titleFromDocument };
+  const HELPrime = { pickSubtitles, shiftSeconds, timeline, summarize, matchReply, currentTitle, titleReply, announce, titleId, titleFromDocument };
   globalThis.HELPrime = HELPrime;
   if (typeof module !== "undefined") module.exports = HELPrime;
 })();

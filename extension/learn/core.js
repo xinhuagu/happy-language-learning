@@ -14,14 +14,89 @@
     return ci >= 0 && t > cues[ci].e + 0.8 ? -1 : ci;
   }
 
-  // Some sites run the video clock ahead of the subtitles by `shift` seconds (video time = subtitle time + shift).
-  // contentTime is the playhead in subtitle time, videoTime the inverse; no shift means the two are the same.
-  function contentTime(videoSeconds, shift) {
-    return videoSeconds - (shift || 0);
+  // The video's timeline on some sites is more than the programme: `lead` seconds come before it, and at the
+  // programme times in `breaks` an interruption may be spliced into the same video while it plays (the
+  // video's duration grows by its length). `length` is the video's duration with nothing spliced in. The
+  // subtitles count programme time. Without a description (null) video time and programme time are the same.
+  // `spliced` is what has been found so far for one title: { <index of break>: seconds }.
+
+  // the description cleaned, or null when it is not one that can be used
+  function timeline(desc) {
+    if (desc === null || typeof desc !== "object" || !Array.isArray(desc.breaks)) return null;
+    const { lead, length } = desc;
+    if (!Number.isFinite(lead) || lead < 0 || !Number.isFinite(length) || length <= 0) return null;
+    if (!desc.breaks.every(b => Number.isFinite(b) && b > 0)) return null;
+    return { lead, breaks: [...desc.breaks].sort((a, b) => a - b), length };
   }
 
-  function videoTime(contentSeconds, shift) {
-    return contentSeconds + (shift || 0);
+  // the usable entries of a spliced state, as an array by break (0 where there is none)
+  function splicedList(desc, spliced) {
+    const s = spliced !== null && typeof spliced === "object" ? spliced : {};
+    return desc.breaks.map((_, i) => (Number.isFinite(s[i]) && s[i] > 0 ? s[i] : 0));
+  }
+
+  // The state after looking at the video's duration: when it is longer than everything known explains,
+  // the excess is an interruption that has just been spliced in, at the break without one whose place in
+  // the video is nearest to the playhead (it is spliced in shortly before the playhead gets there, or when
+  // the playhead is taken across it). A duration that shrank means the player built its timeline afresh.
+  // The state given is never changed; when nothing is new it is the one returned.
+  function noteDuration(desc, spliced, duration, videoSeconds) {
+    const d = timeline(desc);
+    if (!d || !Number.isFinite(duration)) return spliced;
+    const list = splicedList(d, spliced);
+    const sum = list.reduce((a, b) => a + b, 0);
+    const excess = duration - d.length - sum;
+    if (excess < -0.5) return list.some(x => x > 0) ? {} : spliced;
+    if (excess <= 0.5 || !Number.isFinite(videoSeconds)) return spliced;
+    let best = -1, bestGap = Infinity, before = 0;
+    d.breaks.forEach((b, i) => {
+      const gap = Math.abs(d.lead + b + before - videoSeconds);
+      if (!list[i] && gap < bestGap) { best = i; bestGap = gap; }
+      before += list[i];
+    });
+    if (best < 0) return spliced;
+    const out = {};
+    list.forEach((x, i) => { if (x) out[i] = x; });
+    out[best] = excess;
+    return out;
+  }
+
+  // The playhead in programme time for a video time, or null while an interruption plays. Before the lead
+  // is over it is negative.
+  function contentTime(desc, spliced, videoSeconds) {
+    const d = timeline(desc);
+    if (!d) return videoSeconds;
+    if (!Number.isFinite(videoSeconds)) return null;
+    const list = splicedList(d, spliced);
+    let before = 0;
+    for (let i = 0; i < d.breaks.length; i++) {
+      if (!list[i]) continue;
+      const at = d.lead + d.breaks[i] + before;
+      if (videoSeconds < at) break;
+      if (videoSeconds < at + list[i]) return null;
+      before += list[i];
+    }
+    return videoSeconds - d.lead - before;
+  }
+
+  // the video time of a programme time: the inverse of contentTime
+  function videoTime(desc, spliced, contentSeconds) {
+    const d = timeline(desc);
+    if (!d) return contentSeconds;
+    const list = splicedList(d, spliced);
+    let before = 0;
+    d.breaks.forEach((b, i) => { if (b <= contentSeconds) before += list[i]; });
+    return d.lead + contentSeconds + before;
+  }
+
+  // Whether two programme times have no break between them: stretch i runs from breaks[i-1] (included)
+  // to breaks[i]. Moving the playhead is only safe inside one stretch.
+  function sameStretch(desc, a, b) {
+    const d = timeline(desc);
+    if (!d) return true;
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+    const stretch = t => d.breaks.filter(x => x <= t).length;
+    return stretch(a) === stretch(b);
   }
 
   // lines to have annotated: from the one on screen to `ahead` seconds later
@@ -104,7 +179,7 @@
     return current === clicked ? null : clicked;
   }
 
-  const HELCore = { contentTime, videoTime, lastAtOrBefore, cueAt, wantRange, jumpTarget,
+  const HELCore = { timeline, noteDuration, contentTime, videoTime, sameStretch, lastAtOrBefore, cueAt, wantRange, jumpTarget,
                     zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote, wordKey };
   globalThis.HELCore = HELCore;
   if (typeof module !== "undefined") module.exports = HELCore;

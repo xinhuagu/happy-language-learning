@@ -17,5 +17,7 @@
     }
     return best;
   };
-  globalThis.HELSite = { site: "pv", watching: () => !!player(), container: player, video };
+  // While an ad plays (spliced into the same <video>) the player shows its countdown; gone when the programme resumes.
+  const interrupted = () => !!document.querySelector("#dv-web-player .atvwebplayersdk-ad-timer-remaining-time");
+  globalThis.HELSite = { site: "pv", watching: () => !!player(), container: player, video, interrupted };
 })();

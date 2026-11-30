@@ -71,11 +71,92 @@ test("wordKey is one definition of a word's key; buildIndex groups by it", () =>
   assert.equal(entries[0].count, 2);
 });
 
-test("contentTime and videoTime: the video clock may run ahead of the subtitles", () => {
-  assert.ok(Math.abs(C.contentTime(206.006, 6.006) - 200) < 1e-9);
-  assert.ok(Math.abs(C.videoTime(200, 6.006) - 206.006) < 1e-9);
-  assert.equal(C.contentTime(5, undefined), 5);
-  assert.equal(C.videoTime(5, undefined), 5);
-  assert.ok(C.contentTime(3, 6.006) < 0);
-  assert.equal(C.cueAt(cues, C.contentTime(3, 6.006)), -1);
+// a programme of 3750 s after a 6.006 s card, with three places where an interruption may be spliced in
+const desc = { lead: 6.006, breaks: [804.637, 1881.421, 2917.456], length: 3756.006 };
+const near = (a, b) => Math.abs(a - b) < 1e-6;
+const sameSpliced = (got, want) => {
+  assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort());
+  for (const k of Object.keys(want)) assert.ok(Math.abs(got[k] - want[k]) < 0.001, `${k}: ${got[k]}`);
+};
+
+test("timeline: nothing spliced, the clock runs ahead by the lead only", () => {
+  assert.ok(near(C.contentTime(desc, {}, 206.006), 200));
+  assert.ok(C.contentTime(desc, {}, 3) < 0);
+  assert.equal(C.cueAt(cues, C.contentTime(desc, {}, 3)), -1);
+  assert.ok(near(C.videoTime(desc, {}, 900), 906.006));   // a break not spliced takes no time
+  assert.equal(C.contentTime(null, {}, 55), 55);
+  assert.equal(C.videoTime(null, {}, 55), 55);
+  assert.equal(C.contentTime(undefined, undefined, 55), 55);
+});
+
+test("noteDuration: growth of the duration near a break is an interruption spliced in there", () => {
+  const s = C.noteDuration(desc, {}, 3870.12, 1872);
+  sameSpliced(s, { 1: 114.114 });
+  assert.ok(near(C.contentTime(desc, s, 1880), 1873.994));
+  assert.equal(C.contentTime(desc, s, 1900), null);            // inside the interruption
+  assert.ok(near(C.contentTime(desc, s, 2039.2), 1919.08));
+  assert.ok(near(C.videoTime(desc, s, 1919.08), 2039.2));
+  assert.ok(near(C.videoTime(desc, s, 1000), 1006.006));
+  // the edges: the interruption starts at lead + break and ends its length later
+  assert.equal(C.contentTime(desc, s, 6.006 + 1881.421), null);
+  assert.ok(near(C.contentTime(desc, s, 6.006 + 1881.421 + s[1]), 1881.421));
+});
+
+test("noteDuration: taken across a break by a jump, and a second interruption later", () => {
+  const s = C.noteDuration(desc, {}, 3844.094, 906);
+  sameSpliced(s, { 0: 88.088 });
+  assert.ok(near(C.contentTime(desc, s, 916.78), 822.686));
+  const s2 = C.noteDuration(desc, s, 3958.208, 1960);   // break 1 is then at 1975.515, nearer than break 2
+  sameSpliced(s2, { 0: 88.088, 1: 114.114 });
+  sameSpliced(s, { 0: 88.088 });                        // the state given is not changed
+  assert.equal(C.contentTime(desc, s2, 1980), null);
+  assert.ok(near(C.contentTime(desc, s2, 2110), 2110 - 6.006 - 88.088 - 114.114));
+});
+
+test("noteDuration: no growth, small growth or junk leave the state as it is; shrinking resets it", () => {
+  const s = { 1: 114.114 };
+  assert.equal(C.noteDuration(desc, s, 3870.12, 1000), s);
+  assert.equal(C.noteDuration(desc, s, 3870.5, 1000), s);       // under 0.5 s more
+  assert.equal(C.noteDuration(desc, s, NaN, 1000), s);
+  assert.equal(C.noteDuration(desc, s, undefined, 1000), s);
+  assert.equal(C.noteDuration(desc, s, 4000, NaN), s);           // no playhead: no break can be chosen
+  assert.equal(C.noteDuration(null, s, 4000, 1000), s);
+  const all = { 0: 1, 1: 1, 2: 1 };
+  assert.equal(C.noteDuration(desc, all, 3756.006 + 3 + 50, 1000), all);   // every break has one already
+  assert.deepEqual(C.noteDuration(desc, s, 3756.006, 1000), {});
+  assert.deepEqual(s, { 1: 114.114 });
+  const empty = {};
+  assert.equal(C.noteDuration(desc, empty, 3000, 1000), empty);   // nothing to reset
+  for (const j of [null, "x", 5, { 1: "x", 9: 3 }]) assert.doesNotThrow(() => C.noteDuration(desc, j, 3870.12, 1872));
+  sameSpliced(C.noteDuration(desc, null, 3870.12, 1872), { 1: 114.114 });
+});
+
+test("sameStretch: no break between two programme times", () => {
+  assert.equal(C.sameStretch(desc, 100, 700), true);
+  assert.equal(C.sameStretch(desc, 700, 900), false);
+  assert.equal(C.sameStretch(desc, 900, 1800), true);
+  assert.equal(C.sameStretch(desc, 804.637, 900), true);
+  assert.equal(C.sameStretch(desc, 900, 804.637), true);
+  assert.equal(C.sameStretch(desc, 804, 804.637), false);
+  assert.equal(C.sameStretch(desc, -3, 700), true);              // before the lead is over
+  assert.equal(C.sameStretch(null, 1, 99999), true);
+  assert.equal(C.sameStretch(desc, null, 700), false);
+  assert.equal(C.sameStretch(desc, 700, NaN), false);
+});
+
+test("timeline cleans a description, anything unusable is no description", () => {
+  assert.deepEqual(C.timeline(desc), desc);
+  assert.notEqual(C.timeline(desc), desc);
+  for (const j of [null, undefined, "x", 5, {}, [], { lead: -1, breaks: [], length: 10 }, { lead: 0, breaks: [], length: 0 },
+                   { lead: 0, breaks: [5, "x"], length: 10 }, { lead: 0, breaks: [5, 0], length: 10 }, { lead: NaN, breaks: [], length: 10 },
+                   { lead: 0, breaks: "x", length: 10 }, { lead: 0, breaks: [Infinity], length: 10 }])
+    assert.equal(C.timeline(j), null, JSON.stringify(j));
+  const raw = { lead: 0, breaks: [30, 10, 20], length: 100 };
+  assert.deepEqual(C.timeline(raw), { lead: 0, breaks: [10, 20, 30], length: 100 });
+  assert.deepEqual(raw.breaks, [30, 10, 20]);
+  assert.deepEqual(C.timeline({ lead: 0, breaks: [], length: 97 }), { lead: 0, breaks: [], length: 97 });
+  // junk handed straight to the clock functions counts as no description
+  assert.equal(C.contentTime({ lead: "x" }, {}, 12), 12);
+  assert.equal(C.videoTime("x", null, 12), 12);
+  assert.equal(C.sameStretch({}, 1, 2), true);
 });

@@ -4,7 +4,7 @@
 // or audio: it only reads replies Prime asked for anyway, fetches subtitle files, and sets the playhead.
 (() => {
   const MAX_BYTES = 3e6;                // a reply or subtitle file bigger than this is ignored
-  const seen = [];                      // what GetVodPlaybackResources replies said: { titleId, at, durationMs, subtitles, shift }
+  const seen = [];                      // what GetVodPlaybackResources replies said: { titleId, at, durationMs, subtitles, timeline }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const post = msg => { try { window.postMessage({ hel: "page", ...msg }, location.origin); } catch {} };
 
@@ -104,24 +104,24 @@
   }
 
   // The reply that belongs to the playing video. Replies are told apart by length (the video's duration
-  // equals the title's full duration), because the video itself carries no title id. Once a title is
-  // picked it is kept for as long as the same <video> plays at the same duration: a reply for another
-  // title of nearly the same length (a prefetched next episode) must not switch it mid-episode.
-  let lastVideo = null, lastDuration = 0;
+  // equals the title's full duration until an ad is spliced in), because the video itself carries no title
+  // id. Once a title is picked it is kept for as long as the same <video> plays and has not become shorter:
+  // a reply for another title of nearly the same length (a prefetched next episode) must not switch it
+  // mid-episode, and the video growing by an ad is still the same title.
+  let lastVideo = null;
   function playing() {
     const pl = player();
     if (!pl) return null;
-    const same = pl.video === lastVideo && pl.video.duration === lastDuration;
-    const id = HELPrime.currentTitle(movieId, seen, pl.video.duration, same);
-    if (id === null) return null;
-    return { ...pl, id, reply: HELPrime.matchReply(seen.filter(e => e.titleId === id), pl.video.duration) };
+    const id = HELPrime.currentTitle(movieId, seen, pl.video.duration, pl.video === lastVideo);
+    const reply = id === null ? null : HELPrime.titleReply(seen, id, pl.video.duration);
+    return reply ? { ...pl, id, reply } : null;
   }
 
   let movieId = null, state = { movieId: null, idle: 0 };
   setInterval(() => {
     try {
       const p = playing();
-      if (p) { lastVideo = p.video; lastDuration = p.video.duration; }
+      if (p) lastVideo = p.video;
       // a moment without a usable duration while the player is open does not count as "stopped"
       const open = !!document.getElementById("dv-web-player")?.classList.contains("dv-player-fullscreen");
       state = HELPrime.announce(state, p ? p.id : null, open);
@@ -160,7 +160,7 @@
     if (!want.en) return { ok: false, error: "no-english" };
     const [en, zh] = await Promise.all([file(want.en), want.zh ? file(want.zh) : null]);
     if (!en) return { ok: false, error: "timeout" };
-    return { ok: true, movieId: p.reply.titleId, title: HELPrime.titleFromDocument(document.title), en, zh, shift: p.reply.shift };
+    return { ok: true, movieId: p.reply.titleId, title: HELPrime.titleFromDocument(document.title), en, zh, timeline: p.reply.timeline };
   }
 
   window.addEventListener("message", async e => {

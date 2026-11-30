@@ -10,22 +10,30 @@
 //      site:        the site's code, a key of SITES in stream.py ("nf"); it is the folder prefix on the server
 //      watching():  true while the address is a watch page
 //      container(): the element the overlay is put in (the player's box), or null when it is not there
-//      video():     the <video> element, only read for currentTime; null when there is none
+//      video():     the <video> element, only read for currentTime and duration; null when there is none
+//      interrupted(): optional; true while the video shows something that is not the programme (an
+//                   interruption spliced into it), when the site can tell
 //
 // 2. The page script (page world) answers over window.postMessage on the page's own origin. A request is
 //    { hel: "content", id, cmd, ...args }; the reply is { hel: "page", id, ...fields } with the same id, and
 //    must come within the time this file waits (45 s for tracks, 3 s for the others), or it counts as lost.
-//      cmd "tracks"            -> { ok: true, movieId, title, en, zh, shift }   en and zh are the subtitle files as
-//                                 text (TTML), zh may be null; title may be "". shift is optional, in seconds
-//                                 (a finite number >= 0, anything else counts as 0): the video clock runs that
-//                                 far ahead of the subtitles, video time = subtitle time + shift;
+//      cmd "tracks"            -> { ok: true, movieId, title, en, zh, timeline }   en and zh are the subtitle files
+//                                 as text (TTML), zh may be null; title may be "". timeline is optional; without
+//                                 it (or when it is not usable, see HELCore.timeline) video time is subtitle time.
+//                                 It is { lead, breaks, length } in seconds: lead = video time before the
+//                                 programme starts; breaks = programme times, ascending, where an interruption
+//                                 may be spliced into the video while it plays (the video's duration grows by
+//                                 its length then); length = the video's duration with nothing spliced in.
+//                                 Video time = programme time + lead + the interruptions spliced in before it;
 //                                 or { ok: false, error } with "no-player" (nothing is playing),
 //                                 "no-english" (no English track: this episode is left alone, silently) or
 //                                 "timeout" (the files could not be had)
 //      cmd "movie"             -> { ok: true, movieId }   what is playing now, null when nothing is
-//      cmd "seek" { ms, play } -> { ok }   move the playhead to ms milliseconds of video time, shift included
-//                                 (play: also start playing), through whatever the site's player follows
-//                                 (its own API, or <video>.currentTime where the player accepts that)
+//      cmd "seek" { ms, play } -> { ok }   move the playhead to ms milliseconds of video time, lead and
+//                                 interruptions included (play: also start playing), through whatever the
+//                                 site's player follows (its own API, or <video>.currentTime where the player
+//                                 accepts that). It is only ever asked for inside one stretch between two
+//                                 breaks, and never while an interruption plays: the viewer gets a notice instead.
 //    Unprompted, whenever what is playing changes (and null when it stops):
 //      { hel: "page", event: "movie", movieId }
 //    movieId is a string that is the same for the same episode and fits stream.valid_id (it becomes a
@@ -65,12 +73,50 @@
   const voting = new Set();  // words with a mark on its way to the server
   let votes = {};            // the viewer's marks on words, by lower-case word; the same for every episode
 
+  // per title, the interruptions found spliced into its video so far (see HELCore.noteDuration); kept
+  // across switching the mode off and on, for the latest few titles
+  const spliced = new Map();
+  function keepSpliced(id, s) {
+    spliced.delete(id);
+    spliced.set(id, s);
+    while (spliced.size > 4) spliced.delete(spliced.keys().next().value);
+  }
+
   const watching = () => HELSite.watching();
-  // the playhead in subtitle time: the video clock less the shift of the round (0 while none is running)
-  const now = () => HELCore.contentTime(HELSite.video()?.currentTime ?? 0, run ? run.shift : 0);
+  const interrupted = () => {
+    try { return !!HELSite.interrupted?.(); } catch { return false; }
+  };
+
+  // The playhead in programme (subtitle) time, or null while the programme is interrupted. The one place
+  // the video clock is read: the video's duration is looked at first, for an interruption just spliced in.
+  function now() {
+    const v = HELSite.video();
+    const t = v?.currentTime ?? 0;
+    if (!run) return t;
+    const before = spliced.get(run.id) || {};
+    const after = HELCore.noteDuration(run.desc, before, v?.duration, t);
+    if (after !== before) keepSpliced(run.id, after);
+    const c = HELCore.contentTime(run.desc, after, t);
+    return c === null || interrupted() ? null : c;
+  }
   const container = () => HELSite.container();
-  // seconds is subtitle time; the page script gets video time in milliseconds
-  const seek = (seconds, play) => page("seek", { ms: HELCore.videoTime(seconds, run ? run.shift : 0) * 1000, play: !!play }, 3000);
+
+  // The one place a seek is asked for. seconds is programme time; the page script gets video time in
+  // milliseconds. Never across a break, nor while interrupted (some players stop with an error then):
+  // the viewer is told why nothing happens, at most once every 5 seconds. null: there is no target to go to.
+  let toldBlocked = 0;
+  function seek(seconds, play) {
+    if (!run) return;
+    const t = now();
+    if (t === null || seconds === null || !HELCore.sameStretch(run.desc, t, seconds)) {
+      if (Date.now() - toldBlocked >= 5000) {
+        toldBlocked = Date.now();
+        HELOverlay.toast("这一段之外跳不过去：中间隔着广告");
+      }
+      return;
+    }
+    page("seek", { ms: HELCore.videoTime(run.desc, spliced.get(run.id), seconds) * 1000, play: !!play }, 3000);
+  }
 
   function stop() {
     token++;
@@ -113,8 +159,9 @@
     const box = container();
     if (!opened.ok || opened.status !== 200 || !box) return fail(id);
 
-    const shift = Number.isFinite(tr.shift) && tr.shift >= 0 ? tr.shift : 0;
-    const r = run = { id, body, shift, cues: opened.data.cues, lines: {}, seq: opened.data.seq, misses: 0, busy: false };
+    keepSpliced(id, spliced.get(id) || {});
+    const r = run = { id, body, desc: HELCore.timeline(tr.timeline), cues: opened.data.cues, lines: {}, seq: opened.data.seq,
+                      range: [0, 0], misses: 0, busy: false };
     HELCore.mergeLines(r.lines, opened.data.lines);
     r.index = HELCore.buildIndex(r.cues, r.lines);
     document.documentElement.classList.add("hel-on");
@@ -133,9 +180,11 @@
     sync(r);
   }
 
+  // while the programme is interrupted no line is on screen and no word is lit; the list stays
   function draw(r) {
     const t = now();
-    HELOverlay.update(HELCore.cueAt(r.cues, t), HELCore.lastAtOrBefore(r.index.hits, "t", t + 0.05));
+    if (t === null) HELOverlay.update(-1, -1);
+    else HELOverlay.update(HELCore.cueAt(r.cues, t), HELCore.lastAtOrBefore(r.index.hits, "t", t + 0.05));
   }
 
   // Tell the server which lines are coming up (it annotates only those) and take the ones it has finished.
@@ -143,7 +192,9 @@
     if (r.busy) return;
     r.busy = true;
     try {
-      const [start, end] = HELCore.wantRange(r.cues, now());
+      const t = now();   // while interrupted, the lines asked for stay those asked for last
+      if (t !== null) r.range = HELCore.wantRange(r.cues, t);
+      const [start, end] = r.range;
       let res = await api("/api/stream/sync", { site: HELSite.site, id: r.id, start, end, since: r.seq });
       if (run !== r) return;
       if (res.ok && res.status === 404) {   // the server no longer knows this episode: hand it the subtitles again
@@ -173,7 +224,9 @@
 
   function onEntry(ei) {
     if (!run) return;
-    const hit = HELCore.nextOccurrence(run.index.occ[ei], run.cues, now());
+    const t = now();
+    if (t === null) return seek(null);   // interrupted: seek tells the viewer
+    const hit = HELCore.nextOccurrence(run.index.occ[ei], run.cues, t);
     if (hit) seek(run.cues[hit.c].s, true);
   }
 
@@ -213,15 +266,17 @@
 
   function act(what) {
     if (what === "toggle") return toggle();
-    const t = now(), cues = run.cues;
-    if (what === "replay") {
+    const t = now(), cues = run.cues;   // t is null while the programme is interrupted
+    if (t === null && (what === "replay" || what === "prev" || what === "next")) seek(null);   // seek tells the viewer
+    else if (what === "replay") {
       const ci = HELCore.lastAtOrBefore(cues, "s", t);
       if (ci >= 0) seek(cues[ci].s, true);
     } else if (what === "prev") seek(HELCore.jumpTarget(cues, t, -1));
     else if (what === "next") seek(HELCore.jumpTarget(cues, t, 1));
     else if (what === "up" || what === "down") {
       // the same as clicking that thumb on the entry that is lit: the latest highlighted word reached
-      const hit = run.index.hits[HELCore.lastAtOrBefore(run.index.hits, "t", t + 0.05)];
+      // (none is lit while interrupted)
+      const hit = t === null ? null : run.index.hits[HELCore.lastAtOrBefore(run.index.hits, "t", t + 0.05)];
       if (hit) onVote(hit.e, what);
     } else {
       if (what === "zh") prefs.nozh = !prefs.nozh;
@@ -262,7 +317,7 @@
       // DEV ONLY (removed before release): lets a script in the page drive the extension while it is built
       if (d.cmd === "api") window.postMessage({ hel: "dev-result", result: await api(d.path, d.body) }, location.origin);
       else if (d.cmd === "reload") chrome.runtime.sendMessage({ hel: "reload" }).catch(() => {});
-      else if (d.cmd === "state") window.postMessage({ hel: "dev-result", result: { movieId, target, prefs, running: !!run, seq: run?.seq, lines: run && Object.keys(run.lines).length, cues: run?.cues.length } }, location.origin);
+      else if (d.cmd === "state") window.postMessage({ hel: "dev-result", result: { movieId, target, prefs, running: !!run, seq: run?.seq, spliced: run && spliced.get(run.id), lines: run && Object.keys(run.lines).length, cues: run?.cues.length } }, location.origin);
     }
   });
 
