@@ -792,7 +792,7 @@ class Handler(BaseHTTPRequestHandler):
                 reply = STREAM.sync(site, vid, *span)
                 if reply is None:  # never opened, or opened before this folder was deleted: the page opens it again
                     return self.send_json({"error": "unknown"}, 404)
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):  # AttributeError: the body is JSON but not an object
             return self.send_json({"error": "bad request"}, 400)
         self.send_json(reply)
 
@@ -912,11 +912,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_bytes(b"not found", "text/plain", 404)
 
 
+def make_stream(data_dir, marks, **kw):
+    """The store for streamed videos, wired to the word marks: marked-too-easy words are not handed out,
+    and the marks go into every request to Claude as examples of the learner's level."""
+    return stream.Store(data_dir, hidden=marks.hidden, level=lambda: learning.level_note(marks.examples()), **kw)
+
+
 def cmd_serve(a):
     global STREAM, MARKS
     DATA.mkdir(exist_ok=True)
     MARKS = learning.Marks(DATA / "word-feedback.json")
-    STREAM = stream.Store(DATA, hidden=MARKS.hidden, level=lambda: learning.level_note(MARKS.examples()))
+    STREAM = make_stream(DATA, MARKS)
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     for _ in range(max(1, a.parallel)):  # each worker takes the next queued video
         threading.Thread(target=job_worker, daemon=True).start()

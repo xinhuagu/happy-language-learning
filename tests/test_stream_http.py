@@ -22,7 +22,7 @@ def server(tmp_path, monkeypatch):
         return {i: {"i": i, "zh": f"译{i}", "items": []} for i in range(start, start + count)}
 
     marks = learning.Marks(tmp_path / "word-feedback.json")
-    monkeypatch.setattr(hel, "STREAM", stream.Store(tmp_path, annotate=fake, run=lambda fn: fn(), hidden=marks.hidden))
+    monkeypatch.setattr(hel, "STREAM", hel.make_stream(tmp_path, marks, annotate=fake, run=lambda fn: fn()))
     monkeypatch.setattr(hel, "MARKS", marks)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), hel.Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -88,6 +88,34 @@ def test_votes(server):
     assert post("/api/words/vote", {"head": "x", "vote": "up"}, origin="https://www.netflix.com")[0] == 403
 
 
+def test_marks_reach_the_store(server, tmp_path, monkeypatch):
+    levels = []
+
+    def fake(cues, start, count, title, model, reference="", note="", level=""):
+        levels.append(level)
+        return {i: {"i": i, "zh": f"译{i}", "items": [{"text": cues[i]["words"][0], "head": "Kedgeree", "pos": "n.", "ipa": "", "zh": "x"}]}
+                for i in range(start, start + count)}
+
+    monkeypatch.setattr(hel, "STREAM", hel.make_stream(tmp_path, hel.MARKS, annotate=fake, run=lambda fn: fn()))
+    post("/api/stream/open", {"site": "nf", "id": "123", "title": "T", "en": ttml(3), "zh": None}, origin=EXT)
+    sync = {"site": "nf", "id": "123", "start": 0, "end": 3, "since": 0}
+    assert post("/api/stream/sync", sync, origin=EXT)[0] == 200                 # nothing marked yet: the word is handed out
+    assert post("/api/stream/sync", sync, origin=EXT)[1]["lines"][0]["items"][0]["head"] == "Kedgeree"
+    assert levels and levels[-1] == ""
+    assert post("/api/words/vote", {"head": "kedgeree", "vote": "down"}, origin=EXT)[0] == 200
+    assert post("/api/words/vote", {"head": "Fancy", "vote": "up"}, origin=EXT)[0] == 200
+    assert post("/api/stream/sync", sync, origin=EXT)[1]["lines"][0]["items"] == []   # (a) hidden in the next reply
+    post("/api/stream/open", {"site": "nf", "id": "456", "title": "U", "en": ttml(3), "zh": None}, origin=EXT)
+    post("/api/stream/sync", dict(sync, id="456"), origin=EXT)
+    assert "kedgeree" in levels[-1] and "Fancy" in levels[-1]                   # (b) in the prompt's level block
+
+
+def test_body_that_is_not_an_object_is_a_bad_request(server):
+    for raw in (b"[1]", b'"x"', b"5", b"null"):
+        for path in ("/api/stream/open", "/api/stream/sync", "/api/words/vote"):
+            assert post_raw(path, raw, origin=EXT) == (400, {"error": "bad request"})
+
+
 def test_votes_take_source_as_given(server):
     ok = {"head": "x", "vote": "up"}
     assert post("/api/words/vote", ok, origin=EXT)[0] == 200                       # no source at all
@@ -108,10 +136,11 @@ def test_ids_that_are_not_folder_names_are_refused(server, tmp_path, vid):
     assert sorted(tmp_path.iterdir()) == before
 
 
-def test_unknown_site_is_refused(server):
+def test_unknown_site_is_refused(server, tmp_path):
     body = {"site": "xx", "id": "123", "title": "T", "en": ttml(2), "zh": None}
     assert post("/api/stream/open", body, origin=EXT)[0] == 400
     assert post("/api/stream/sync", {"site": "xx", "id": "123", "start": 0, "end": 1, "since": 0}, origin=EXT)[0] == 400
+    assert not [p for p in tmp_path.iterdir() if p.is_dir()]   # no folder was made for it
 
 
 def test_prime_style_id_is_accepted(server, tmp_path):
