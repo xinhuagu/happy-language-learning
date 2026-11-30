@@ -14,6 +14,16 @@
     return ci >= 0 && t > cues[ci].e + 0.8 ? -1 : ci;
   }
 
+  // Some sites run the video clock ahead of the subtitles by `shift` seconds (video time = subtitle time + shift).
+  // contentTime is the playhead in subtitle time, videoTime the inverse; no shift means the two are the same.
+  function contentTime(videoSeconds, shift) {
+    return videoSeconds - (shift || 0);
+  }
+
+  function videoTime(contentSeconds, shift) {
+    return contentSeconds + (shift || 0);
+  }
+
   // lines to have annotated: from the one on screen to `ahead` seconds later
   function wantRange(cues, t, ahead = 600) {
     const start = cues.findIndex(c => c.e >= t);
@@ -94,7 +104,7 @@
     return current === clicked ? null : clicked;
   }
 
-  const HELCore = { lastAtOrBefore, cueAt, wantRange, jumpTarget,
+  const HELCore = { contentTime, videoTime, lastAtOrBefore, cueAt, wantRange, jumpTarget,
                     zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote, wordKey };
   globalThis.HELCore = HELCore;
   if (typeof module !== "undefined") module.exports = HELCore;

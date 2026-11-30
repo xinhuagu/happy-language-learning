@@ -15,14 +15,17 @@
 // 2. The page script (page world) answers over window.postMessage on the page's own origin. A request is
 //    { hel: "content", id, cmd, ...args }; the reply is { hel: "page", id, ...fields } with the same id, and
 //    must come within the time this file waits (45 s for tracks, 3 s for the others), or it counts as lost.
-//      cmd "tracks"            -> { ok: true, movieId, title, en, zh }   en and zh are the subtitle files as
-//                                 text (TTML), zh may be null; title may be "";
+//      cmd "tracks"            -> { ok: true, movieId, title, en, zh, shift }   en and zh are the subtitle files as
+//                                 text (TTML), zh may be null; title may be "". shift is optional, in seconds
+//                                 (a finite number >= 0, anything else counts as 0): the video clock runs that
+//                                 far ahead of the subtitles, video time = subtitle time + shift;
 //                                 or { ok: false, error } with "no-player" (nothing is playing),
 //                                 "no-english" (no English track: this episode is left alone, silently) or
 //                                 "timeout" (the files could not be had)
 //      cmd "movie"             -> { ok: true, movieId }   what is playing now, null when nothing is
-//      cmd "seek" { ms, play } -> { ok }   move the playhead to ms milliseconds (play: also start playing),
-//                                 through the site's own player, not through <video>.currentTime
+//      cmd "seek" { ms, play } -> { ok }   move the playhead to ms milliseconds of video time, shift included
+//                                 (play: also start playing), through the site's own player, not through
+//                                 <video>.currentTime
 //    Unprompted, whenever what is playing changes (and null when it stops):
 //      { hel: "page", event: "movie", movieId }
 //    movieId is a string that is the same for the same episode and fits stream.valid_id (it becomes a
@@ -63,9 +66,11 @@
   let votes = {};            // the viewer's marks on words, by lower-case word; the same for every episode
 
   const watching = () => HELSite.watching();
-  const now = () => HELSite.video()?.currentTime ?? 0;
+  // the playhead in subtitle time: the video clock less the shift of the round (0 while none is running)
+  const now = () => HELCore.contentTime(HELSite.video()?.currentTime ?? 0, run ? run.shift : 0);
   const container = () => HELSite.container();
-  const seek = (seconds, play) => page("seek", { ms: seconds * 1000, play: !!play }, 3000);
+  // seconds is subtitle time; the page script gets video time in milliseconds
+  const seek = (seconds, play) => page("seek", { ms: HELCore.videoTime(seconds, run ? run.shift : 0) * 1000, play: !!play }, 3000);
 
   function stop() {
     token++;
@@ -108,7 +113,8 @@
     const box = container();
     if (!opened.ok || opened.status !== 200 || !box) return fail(id);
 
-    const r = run = { id, body, cues: opened.data.cues, lines: {}, seq: opened.data.seq, misses: 0, busy: false };
+    const shift = Number.isFinite(tr.shift) && tr.shift >= 0 ? tr.shift : 0;
+    const r = run = { id, body, shift, cues: opened.data.cues, lines: {}, seq: opened.data.seq, misses: 0, busy: false };
     HELCore.mergeLines(r.lines, opened.data.lines);
     r.index = HELCore.buildIndex(r.cues, r.lines);
     document.documentElement.classList.add("hel-on");

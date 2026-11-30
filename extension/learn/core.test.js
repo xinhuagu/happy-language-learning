@@ -70,3 +70,12 @@ test("wordKey is one definition of a word's key; buildIndex groups by it", () =>
   assert.equal(entries.length, 1);
   assert.equal(entries[0].count, 2);
 });
+
+test("contentTime and videoTime: the video clock may run ahead of the subtitles", () => {
+  assert.ok(Math.abs(C.contentTime(206.006, 6.006) - 200) < 1e-9);
+  assert.ok(Math.abs(C.videoTime(200, 6.006) - 206.006) < 1e-9);
+  assert.equal(C.contentTime(5, undefined), 5);
+  assert.equal(C.videoTime(5, undefined), 5);
+  assert.ok(C.contentTime(3, 6.006) < 0);
+  assert.equal(C.cueAt(cues, C.contentTime(3, 6.006)), -1);
+});
