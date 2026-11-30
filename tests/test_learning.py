@@ -122,3 +122,11 @@ def test_level_note_is_empty_without_marks():
     assert learning.level_note({"up": [], "down": ["perform", "calm down"]}) == head + down
     assert learning.level_note({"up": ["leverage"], "down": []}) == head + up
     assert learning.level_note({"up": ["leverage"], "down": ["perform", "calm down"]}) == head + down + up
+
+
+def test_english_cues_drop_a_speaker_tag_with_the_sound_descriptions():
+    from test_subtitles import PRIME
+    cues = learning.english_cues(subtitles.parse_ttml(PRIME))
+    assert len(cues) == 1                       # the music line is gone, the speaker line stays
+    assert cues[0]["words"] == ["The", "president", "of", "our", "company,", "Mr.", "Tyrell,", "has", "authorized", "us"]
+    assert (cues[0]["s"], cues[0]["e"]) == (73.11, 76.79)

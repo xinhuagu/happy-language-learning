@@ -195,3 +195,15 @@ def test_words_endpoint_lists_marks_newest_first(server):
     assert s == 200 and {w["head"] for w in r["words"]} == {"a", "b"}
     assert get("/api/words", origin="https://www.netflix.com")[0] == 403
     assert get("/api/words", host="evil.example")[0] == 403
+
+
+def test_a_prime_title_is_opened_and_synced(server, tmp_path):
+    from test_subtitles import PRIME
+    vid = "amzn1.dv.gti.0e966bc5-aa69-4ee8-a6e1-ee97f3c1dc5c"
+    s, r = post("/api/stream/open", {"site": "pv", "id": vid, "title": "T", "en": PRIME, "zh": None}, origin=EXT)
+    assert s == 200 and len(r["cues"]) == 1
+    assert (tmp_path / f"pv-{vid}").is_dir()
+    s, r = post("/api/stream/sync", {"site": "pv", "id": vid, "start": 0, "end": 1, "since": 0}, origin=EXT)
+    assert s == 200 and r["error"] is None
+    s, r = post("/api/stream/sync", {"site": "pv", "id": vid, "start": 0, "end": 1, "since": 0}, origin=EXT)
+    assert [l["zh"] for l in r["lines"]] == ["译0"]
