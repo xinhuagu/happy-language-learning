@@ -1,0 +1,78 @@
+// node --test extension/sites/prime/tracks.test.js
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const P = require("./tracks.js");
+
+const sub = (languageCode, type, extra = {}) => ({ languageCode, type, url: `https://cf-timedtext.example/${languageCode}-${type}.ttml2`, ...extra });
+
+test("pickSubtitles prefers plain subtitles over SDH, en-us among English, zh-hans among Chinese", () => {
+  const sdh = sub("en-us", "Sdh"), de = sub("de-de", "Subtitle"), hans = sub("zh-hans", "Subtitle"), hant = sub("zh-hant", "Subtitle");
+  const p = P.pickSubtitles([sdh, de, hans, hant]);
+  assert.equal(p.en, sdh);
+  assert.equal(p.zh, hans);
+  const gb = sub("en-gb", "Subtitle");
+  assert.equal(P.pickSubtitles([sdh, gb, hans]).en, gb);
+  const us = sub("en-us", "Subtitle");
+  assert.equal(P.pickSubtitles([gb, us]).en, us);
+  assert.equal(P.pickSubtitles([de, hant]).en, null);
+  assert.equal(P.pickSubtitles([de, hant]).zh, hant);
+  assert.equal(P.pickSubtitles([de, sub("zh-tw", "Subtitle")]).zh.languageCode, "zh-tw");
+  assert.equal(P.pickSubtitles([sub("EN-US", "SUBTITLE")]).en.languageCode, "EN-US");
+});
+
+test("pickSubtitles ignores entries without a url and survives junk", () => {
+  assert.deepEqual(P.pickSubtitles([{ languageCode: "en-us", type: "Subtitle" }, { languageCode: "zh-hans", url: 5 }]), { en: null, zh: null });
+  assert.deepEqual(P.pickSubtitles([null, "x", 3, {}]), { en: null, zh: null });
+  for (const j of [null, undefined, "x", 5, {}]) assert.deepEqual(P.pickSubtitles(j), { en: null, zh: null });
+});
+
+test("shiftSeconds sums what plays before the first Main item", () => {
+  const card = { type: "Card", startMs: 0, endMs: 6006 };
+  assert.equal(P.shiftSeconds([card, { type: "Main", startMs: 0, endMs: 804637 }, { type: "Remote" }, { type: "Main", startMs: 804637, endMs: 1881421 }]), 6.006);
+  assert.equal(P.shiftSeconds([{ type: "Main", startMs: 0, endMs: 97000 }]), 0);
+  assert.equal(P.shiftSeconds([card, { type: "Card", startMs: 6006, endMs: 10006 }, { type: "Main", startMs: 0, endMs: 5 }]), 10.006);
+  assert.equal(P.shiftSeconds([card, { type: "Remote" }, { type: "Main", startMs: 0, endMs: 5 }]), 6.006);
+  assert.equal(P.shiftSeconds([card]), 0);
+  for (const j of [null, undefined, "x", {}, [null, "x"]]) assert.equal(P.shiftSeconds(j), 0);
+});
+
+test("summarize reads duration, subtitles and shift from a reply", () => {
+  const trailer = { timedTextUrls: { error: { code: "Invalid", message: "Invalid request" } },
+    vodPlaylistedPlaybackUrls: { result: { playbackUrls: { fullTitleDurationMs: 97000, intraTitlePlaylist: [{ type: "Main", startMs: 0, endMs: 97000 }] } } } };
+  assert.deepEqual(P.summarize(trailer), { durationMs: 97000, subtitles: [], shift: 0 });
+  const list = [sub("en-us", "Sdh")];
+  const full = { timedTextUrls: { result: { subtitleUrls: list } },
+    vodPlaylistedPlaybackUrls: { result: { playbackUrls: { fullTitleDurationMs: 3756006, intraTitlePlaylist: [{ type: "Card", startMs: 0, endMs: 6006 }, { type: "Main", startMs: 0, endMs: 5 }] } } } };
+  assert.deepEqual(P.summarize(full), { durationMs: 3756006, subtitles: list, shift: 6.006 });
+  const flat = { timedTextUrls: { subtitleUrls: list }, vodPlaylistedPlaybackUrls: { result: { playbackUrls: { fullTitleDurationMs: 1000 } } } };
+  assert.deepEqual(P.summarize(flat), { durationMs: 1000, subtitles: list, shift: 0 });
+  for (const j of [null, "x", {}, undefined, 5]) assert.equal(P.summarize(j), null);
+});
+
+test("matchReply picks the reply whose duration fits the video, the latest when several do", () => {
+  const trailer = { titleId: "a", durationMs: 97000 }, film = { titleId: "b", durationMs: 3756006 };
+  assert.equal(P.matchReply([trailer, film], 3756), film);
+  assert.equal(P.matchReply([film, trailer], 3756), film);
+  const film2 = { titleId: "c", durationMs: 3756500 };
+  assert.equal(P.matchReply([film, film2], 3756), film2);
+  assert.equal(P.matchReply([trailer], 3756), null);
+  assert.equal(P.matchReply([film, null, "x", { titleId: "d" }], 0), null);
+  assert.equal(P.matchReply(null, 3756), null);
+  assert.equal(P.matchReply([film], NaN), null);
+});
+
+test("titleId takes only a safe titleId parameter", () => {
+  const base = "https://atv-ps-eu.amazon.de/playback/prs/GetVodPlaybackResources?deviceID=x";
+  assert.equal(P.titleId(`${base}&titleId=amzn1.dv.gti.0e966bc5-aa69-4ee8-a6e1-ee97f3c1dc5c&a=b`), "amzn1.dv.gti.0e966bc5-aa69-4ee8-a6e1-ee97f3c1dc5c");
+  assert.equal(P.titleId(base), null);
+  assert.equal(P.titleId(`${base}&titleId=../x`), null);
+  assert.equal(P.titleId("/playback/prs/Get?titleId=abc"), "abc");
+  for (const j of [null, undefined, 5, {}, "http://"]) assert.equal(P.titleId(j), null);
+});
+
+test("titleFromDocument strips Prime Video's decoration", () => {
+  assert.equal(P.titleFromDocument("Watch Blade Runner 2099 - Staffel 1 | Prime Video"), "Blade Runner 2099 - Staffel 1");
+  assert.equal(P.titleFromDocument("Prime Video"), "Prime Video");
+  assert.equal(P.titleFromDocument("Some Film"), "Some Film");
+  for (const j of [null, undefined, 5, {}]) assert.equal(P.titleFromDocument(j), "");
+});
