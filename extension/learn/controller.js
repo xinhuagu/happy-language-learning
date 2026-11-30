@@ -35,6 +35,7 @@
   let run = null;            // state of the round for that episode
   let token = 0;             // bumped to disown whatever an earlier round is still waiting for
   const told = new Set();    // episodes whose failure has been announced
+  const voting = new Set();  // words with a mark on its way to the server
   let votes = {};            // the viewer's marks on words, by lower-case word; the same for every episode
 
   const watching = () => HELSite.watching();
@@ -150,19 +151,26 @@
   // back. Shown at once, then stored by the server, which keeps one mark per word for all episodes.
   async function onVote(ei, kind) {
     if (!run) return;
-    const en = run.index.entries[ei], key = en.head.toLowerCase(), before = votes[key];
-    const vote = HELCore.toggleVote(before, kind);
-    const show = v => {
-      votes = { ...votes };
-      if (v) votes[key] = v;
-      else delete votes[key];
-      HELOverlay.setVotes(votes, onVote);
-    };
-    show(vote);
-    const res = await api("/api/words/vote", { head: en.head, vote, pos: en.pos, zh: en.zh, source: HELSite.site + "-" + run.id });
-    if (res.ok && res.status === 200) return;
-    show(before);
-    HELOverlay.toast("这次没记上，请稍后再点一次");
+    const en = run.index.entries[ei], key = HELCore.wordKey(en.head);
+    if (voting.has(key)) return;   // one request at a time per word, so the rollback below is always right
+    voting.add(key);
+    try {
+      const before = votes[key];
+      const vote = HELCore.toggleVote(before, kind);
+      const show = v => {
+        votes = { ...votes };
+        if (v) votes[key] = v;
+        else delete votes[key];
+        HELOverlay.setVotes(votes, onVote);
+      };
+      show(vote);
+      const res = await api("/api/words/vote", { head: en.head, vote, pos: en.pos, zh: en.zh, source: HELSite.site + "-" + run.id });
+      if (res.ok && res.status === 200) return;
+      show(before);
+      HELOverlay.toast("这次没记上，请稍后再点一次");
+    } finally {
+      voting.delete(key);
+    }
   }
 
   function toggle() {

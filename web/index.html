@@ -607,15 +607,15 @@ async function player(id) {
     const en = d.entries[ei], key = wordKey(en.head);
     if (pending.has(key)) return;   // one request at a time per word, so the rollback below is always right
     pending.add(key);
-    const before = votes[key];
-    const vote = before === kind ? null : kind;
-    const show = v => {
-      votes = { ...votes };
-      if (v) votes[key] = v; else delete votes[key];
-      showVotes();
-    };
-    show(vote);
     try {
+      const before = votes[key];
+      const vote = before === kind ? null : kind;
+      const show = v => {
+        votes = { ...votes };
+        if (v) votes[key] = v; else delete votes[key];
+        showVotes();
+      };
+      show(vote);
       if (await sendVote({ head: en.head, vote, pos: en.pos, zh: en.zh, source: id })) return;
       show(before);
       notice(NOT_SAVED);
