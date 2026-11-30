@@ -771,7 +771,7 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
             if self.path == "/api/words/vote":
                 # the viewer marked a word in the list: worth learning ("up"), too easy ("down"), or took the mark back
-                source = body.get("source") or ""
+                source = body.get("source", "")
                 if not isinstance(source, str) or len(source) > 120:
                     raise ValueError("source")
                 MARKS.set(body["head"], body["vote"], body.get("pos"), body.get("zh"), source)

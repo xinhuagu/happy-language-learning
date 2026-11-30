@@ -71,7 +71,7 @@ def test_origin_rules(server):
 def test_bad_requests(server):
     for body in ({"site": "nf", "id": "../x", "title": "T", "en": ttml(2)}, {"site": "nf", "id": "1", "title": "T"}, {"site": "nf", "id": "1", "title": "T", "en": "not xml"}):
         assert post("/api/stream/open", body, origin=EXT) == (400, {"error": "bad request"})
-    assert post("/api/stream/sync", {"site": "nf", "id": "1", "start": "a", "end": 1, "since": 0}, origin=EXT)[0] == 400
+    assert post("/api/stream/sync", {"site": "nf", "id": "1", "start": "a\\b", "end": 1, "since": 0}, origin=EXT)[0] == 400
     assert post_raw("/api/stream/open", b"{", origin=EXT)[0] == 400
     assert post_raw("/api/stream/open", b"x", origin=EXT, content_length=9 * 2**20)[0] == 413
 
@@ -94,9 +94,11 @@ def test_votes_take_source_as_given(server):
     assert post("/api/words/vote", dict(ok, source="s" * 120), origin=EXT)[0] == 200
     assert post("/api/words/vote", dict(ok, source="s" * 121), origin=EXT)[0] == 400
     assert post("/api/words/vote", dict(ok, source=5), origin=EXT)[0] == 400
+    assert post("/api/words/vote", dict(ok, source=0), origin=EXT)[0] == 400       # falsy, but not a string
+    assert post("/api/words/vote", dict(ok, source=[]), origin=EXT)[0] == 400
 
 
-@pytest.mark.parametrize("vid", ["..", "a/b", "", "x" * 81, ".x", "a\b"])
+@pytest.mark.parametrize("vid", ["..", "a/b", "", "x" * 81, ".x", "a\\b"])
 def test_ids_that_are_not_folder_names_are_refused(server, tmp_path, vid):
     before = sorted(tmp_path.iterdir())
     body = {"site": "nf", "id": vid, "title": "T", "en": ttml(2), "zh": None}

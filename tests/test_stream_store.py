@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 import annotate
@@ -234,11 +236,21 @@ def test_a_folder_written_before_sites_existed_is_still_read(tmp_path):
 
 
 def test_sites_do_not_share_ids(tmp_path):
-    st, _, _ = make(tmp_path)
+    st, _, jobs = make(tmp_path)
     st.open("nf", "123", "N", ttml(5), None)
-    st.open("pv", "123", "P", ttml(7), None)
-    assert len(st.open("nf", "123", "", ttml(5), None)["cues"]) == 5 and (tmp_path / "pv-123").is_dir()
-    assert len(st.open("pv", "123", "", ttml(7), None)["cues"]) == 7
+    st.sync("nf", "123", 0, 5, 0)
+    drain(jobs)
+    st.open("pv", "123", "P", ttml(7, word="gamma"), None)
+    st.sync("pv", "123", 0, 7, 0)
+    drain(jobs)
+    # the nf video keeps its title and its finished lines
+    assert len(st.open("nf", "123", "", ttml(5), None)["lines"]) == 5
+    st2, calls, jobs2 = make(tmp_path)
+    nf, pv = st2.open("nf", "123", "", ttml(5), None), st2.open("pv", "123", "", ttml(7, word="gamma"), None)
+    assert (len(nf["cues"]), len(nf["lines"])) == (5, 5) and (len(pv["cues"]), len(pv["lines"])) == (7, 7)
+    for site, title in (("nf", "N"), ("pv", "P")):
+        assert json.loads((tmp_path / f"{site}-123" / "cues.json").read_text("utf-8"))["title"] == title
+        assert st2.episodes[site, "123"].title == title
 
 
 def test_reference_names_the_site(tmp_path):
@@ -260,4 +272,4 @@ def test_reference_names_the_site(tmp_path):
 
 def test_valid_id():
     assert all(stream.valid_id(v) for v in ("123", "0G0P6ZAGVW8MMVO6FNEERP69UK", "a.b_c-d", "x" * 80))
-    assert not any(stream.valid_id(v) for v in ("", "..", ".x", "a/b", "a\b", "x" * 81, "a b", 5, None))
+    assert not any(stream.valid_id(v) for v in ("", "..", ".x", "a/b", "a\\b", "x" * 81, "a b", 5, None))

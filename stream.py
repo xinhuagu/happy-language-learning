@@ -184,7 +184,7 @@ class Store:
         with self.lock:
             self.in_flight -= 1
             ep.busy.difference_update(range(start, start + count))
-            vid = next((v for (st, v), e in self.episodes.items() if e is ep), None)  # None: reset while this ran
+            vid = next((v for (_, v), e in self.episodes.items() if e is ep), None)  # None: reset while this ran
             if ok and vid:
                 for i in range(start, start + count):
                     ep.finish(self._record(ep.cues[i], i, got.get(i) or {}))
