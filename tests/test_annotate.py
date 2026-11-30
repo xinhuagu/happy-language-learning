@@ -20,6 +20,57 @@ def test_build_prompt():
     assert "前文" not in annotate.build_prompt("T", CUES, 0, 1)
 
 
+# build_prompt("T", CUES, 5, 2) as it was before marks were added, pasted
+TODAY = """视频：《T》。下面是按时间顺序的英文字幕行（语音识别所得，个别词可能识别有误，请按上下文理解）。
+
+任务：
+1. 把每一行翻译成自然、口语化的简体中文字幕（zh）。一句话被拆成多行时，各行译文要能连起来读。
+2. 为一位英语水平较高（约 C1）的学习者，从每行中挑出值得学的词或词组（items），每行 0–3 个：
+   高阶词汇（C1/C2）、不常见的短语动词、习语、固定搭配、俚语、地道而不直白的口语表达。
+   不要选 B2 及以下的常见词和日常口语（如 perform, ridiculous, priority, by the way, calm down, look forward to, find out），
+   不要选人名、地名、品牌名。宁缺毋滥：一行里没有够难的就不选；但不要漏掉少见的习语和地道说法。
+
+每个 item 的字段：
+- text：该行中的原文片段，必须与行内文字逐字一致（连续的词，保持原有词形）
+- head：词典原形（动词原形、名词单数；词组用通用形式，如 "in one's possession"）
+- pos：n. / v. / adj. / adv. / phr. v. / idiom / phr. 等
+- ipa：head 的美式音标，如 /ˈprɑːsɪkjuːt/
+- zh：在此语境下的简明中文释义（不超过 12 个字）
+
+只输出 JSON，不要任何其他文字，不要代码块标记。必须包含下面“字幕行”中的每一个行号：
+{"cues":[{"i":行号,"zh":"译文","items":[{"text":"","head":"","pos":"","ipa":"","zh":""}]}]}
+
+前文（仅供理解上下文，不要输出）：
+line number 2
+line number 3
+line number 4
+
+字幕行：
+[5] line number 5
+[6] line number 6
+"""
+
+
+def test_prompt_without_level_is_unchanged():
+    assert annotate.build_prompt("T", CUES, 5, 2) == TODAY
+    assert annotate.build_prompt("T", CUES, 5, 2, level="") == TODAY
+
+
+def test_level_block_sits_above_the_lines():
+    p = annotate.build_prompt("T", CUES, 5, 2, level="LEVEL\n")
+    assert p.index("前文") < p.index("LEVEL") < p.index("字幕行：")
+    assert p.replace("\nLEVEL\n", "") == TODAY
+    assert "LEVEL" in annotate.build_prompt("T", CUES, 0, 1, level="LEVEL\n")  # no context block at line 0
+
+
+def test_annotate_lines_sends_the_level(monkeypatch):
+    sent = []
+    reply = {"cues": [{"i": 5, "zh": "a", "items": []}, {"i": 6, "zh": "b", "items": []}]}
+    monkeypatch.setattr(annotate, "call_claude", lambda prompt, model: sent.append(prompt) or reply)
+    annotate.annotate_lines(CUES, 5, 2, "T", "sonnet", level="LEVEL\n")
+    assert "LEVEL" in sent[0]
+
+
 def test_annotate_lines_keeps_the_most_complete_reply(monkeypatch):
     replies = iter([{"cues": [{"i": 5, "zh": "a", "items": []}]},
                     {"cues": [{"i": 5, "zh": "a", "items": []}, {"i": 6, "zh": "b", "items": []}, {"i": 99, "zh": "x"}]}])

@@ -90,19 +90,20 @@ def is_placeholder(zh):
     return isinstance(zh, str) and bool(_PLACEHOLDER.fullmatch(zh))
 
 
-def build_prompt(title, cues, start, count, reference="", note=ASR_NOTE):
+def build_prompt(title, cues, start, count, reference="", note=ASR_NOTE, level=""):
     """The request for `count` lines from `start`. `reference` is a ready-made block appended after the
-    lines (a second transcript, an official translation...), or empty."""
+    lines (a second transcript, an official translation...), or empty. `level` is a ready-made block on
+    its own lines (learning.level_note) placed above the lines, or empty."""
     chunk = cues[start:start + count]
     lines = "\n".join(f"[{start + j}] {' '.join(c['words'])}" for j, c in enumerate(chunk))
     prev = cues[max(0, start - 3):start]
     context = ("\n前文（仅供理解上下文，不要输出）：\n" + "\n".join(" ".join(c["words"]) for c in prev) + "\n") if prev else ""
-    return PROMPT.format(title=title, note=note, context=context, lines=lines, reference=reference)
+    return PROMPT.format(title=title, note=note, context=context + ("\n" + level if level else ""), lines=lines, reference=reference)
 
 
-def annotate_lines(cues, start, count, title, model, reference="", note=ASR_NOTE):
+def annotate_lines(cues, start, count, title, model, reference="", note=ASR_NOTE, level=""):
     """One request for `count` lines from `start` -> {line number: annotation}."""
-    prompt = build_prompt(title, cues, start, count, reference, note)
+    prompt = build_prompt(title, cues, start, count, reference, note, level)
     wanted = set(range(start, start + len(cues[start:start + count])))
     best, err, refusals = {}, None, 0
     for _ in range(3):

@@ -18,7 +18,7 @@ BASE = []
 
 @pytest.fixture
 def server(tmp_path, monkeypatch):
-    def fake(cues, start, count, title, model, reference="", note=""):
+    def fake(cues, start, count, title, model, reference="", note="", level=""):
         return {i: {"i": i, "zh": f"译{i}", "items": []} for i in range(start, start + count)}
 
     marks = learning.Marks(tmp_path / "word-feedback.json")

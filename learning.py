@@ -58,6 +58,16 @@ def write_json(path, obj):
     os.replace(tmp, path)
 
 
+def level_note(examples):
+    """The words the viewer marked, as a block for the prompt that shows how hard to choose; empty when
+    there are no marks. Ends with a newline so it sits on its own lines."""
+    lines = [("觉得太简单，不要再选这一类", examples["down"]), ("觉得值得学，选得对", examples["up"])]
+    lines = [f"- {what}：{'、'.join(heads)}\n" for what, heads in lines if heads]
+    if not lines:
+        return ""
+    return "学习者对以前选出的词的反馈（据此把握选词难度；地道的短语和习语仍然要选）：\n" + "".join(lines)
+
+
 class Marks:
     """The viewer's marks on word-list entries, one per word, in a single file: "up" (a word worth
     learning, well picked) or "down" (too easy). Nothing is recorded unless they click. Kept with enough
@@ -93,6 +103,11 @@ class Marks:
                             "pos": str(w.get("pos") or ""), "zh": str(w.get("zh") or ""), "source": str(w.get("source") or ""),
                             "at": at if type(at) in (int, float) else 0})
         return sorted(out, key=lambda w: -w["at"])
+
+    def examples(self, n=40):
+        """The heads of the `n` most recently marked words of each kind, newest first, as stored."""
+        marked = self.listing()
+        return {v: [w["head"] for w in marked if w["vote"] == v][:n] for v in ("up", "down")}
 
     def set(self, head, vote, pos="", zh="", source=""):
         """Record `vote` ("up", "down", or None to take a mark back) for the word `head`."""

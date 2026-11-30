@@ -227,7 +227,7 @@ def build_cues(words):
 
 # ---------------------------------------------------------------- annotation (prompt and Claude call: annotate.py)
 
-def annotate_chunk(k, cues, start, title, model, cache_dir, ref=None):
+def annotate_chunk(k, cues, start, title, model, cache_dir, ref=None, level=""):
     cache = cache_dir / f"{k:04d}.json"
     if cache.exists():
         return json.loads(cache.read_text("utf-8"))
@@ -236,7 +236,7 @@ def annotate_chunk(k, cues, start, title, model, cache_dir, ref=None):
     # a second transcript of the same stretch of audio, if there is one, for cross-checking
     heard = " ".join(w for t, w in ref or [] if chunk[0]["s"] - 2 <= t <= chunk[-1]["e"] + 2)
     try:
-        best = annotate_lines(cues, start, count, title, model, REFERENCE.format(ref=heard) if heard else "")
+        best = annotate_lines(cues, start, count, title, model, REFERENCE.format(ref=heard) if heard else "", level=level)
     except Declined:
         # Claude would not translate this passage. That is its call and it is not worked around (no
         # re-asking in smaller pieces): the video still gets processed, with these lines in English only.
@@ -457,12 +457,13 @@ def cmd_add(a):
     print(f"  {len(cues)} subtitle lines")
 
     # 2. translation + word selection
+    level = learning.level_note(learning.Marks(DATA / "word-feedback.json").examples())  # read once per run
     starts = list(range(0, len(cues), CHUNK))
     done = [0]
     lock = threading.Lock()
 
     def work(k):
-        res = annotate_chunk(k, cues, starts[k], title, a.model, out / "chunks", web["ref"] if web else None)
+        res = annotate_chunk(k, cues, starts[k], title, a.model, out / "chunks", web["ref"] if web else None, level)
         with lock:
             done[0] += 1
             print(f"\r  annotating {done[0]}/{len(starts)}", end="", flush=True)
@@ -915,7 +916,7 @@ def cmd_serve(a):
     global STREAM, MARKS
     DATA.mkdir(exist_ok=True)
     MARKS = learning.Marks(DATA / "word-feedback.json")
-    STREAM = stream.Store(DATA, hidden=MARKS.hidden)
+    STREAM = stream.Store(DATA, hidden=MARKS.hidden, level=lambda: learning.level_note(MARKS.examples()))
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     for _ in range(max(1, a.parallel)):  # each worker takes the next queued video
         threading.Thread(target=job_worker, daemon=True).start()

@@ -78,9 +78,10 @@ class Store:
     only those are sent to Claude, and a line that has been dealt with is never sent again."""
 
     def __init__(self, data_dir, annotate=annotate.annotate_lines, model="sonnet", workers=WORKERS,
-                 run=None, clock=time.monotonic, hidden=lambda: frozenset()):
+                 run=None, clock=time.monotonic, hidden=lambda: frozenset(), level=lambda: ""):
         self.dir, self.annotate, self.model, self.workers, self.clock = Path(data_dir), annotate, model, workers, clock
         self.hidden = hidden  # the words not to hand out, asked again for every reply
+        self.level = level  # the prompt block about the learner's level, asked again for every request sent
         self.run = run or ThreadPoolExecutor(workers).submit
         self.lock = threading.Lock()
         self.episodes = {}
@@ -179,7 +180,8 @@ class Store:
     def _work(self, site, ep, start, count):
         try:
             got = self.annotate(ep.cues, start, count, ep.title, self.model,
-                                reference=self._reference(site, ep, start, count), note=OFFICIAL_NOTE)
+                                reference=self._reference(site, ep, start, count), note=OFFICIAL_NOTE,
+                                level=self.level())
             ok = True
         except Declined:
             # Claude would not work on this passage. That is its answer: the lines stay without

@@ -89,3 +89,36 @@ def test_listing_is_newest_first(tmp_path):
         m.set(h, v, "n.", "义", "nf-1")
     assert [w["head"] for w in m.listing()] == ["b", "c", "a"]
     assert m.listing()[0] == {"head": "b", "vote": "down", "pos": "n.", "zh": "义", "source": "nf-1", "at": 9}
+
+
+def test_examples_are_the_latest_forty_of_each(tmp_path):
+    now = [0]
+    f = learning.Marks(tmp_path / "word-feedback.json", clock=lambda: now[0])
+    for i in range(45):
+        now[0] = i + 1
+        f.set(f"easy{i}", "down")
+    now[0] = 100
+    f.set("Call off", "up")
+    now[0] = 101
+    f.set("leverage", "up")
+    ex = f.examples()
+    assert ex["down"] == [f"easy{i}" for i in range(44, 4, -1)]   # 40 of 45, newest first
+    assert ex["up"] == ["leverage", "Call off"]                    # heads as stored
+    assert f.examples(n=2)["down"] == ["easy44", "easy43"]
+
+
+def test_examples_skip_unusable_entries_of_a_hand_edited_file(tmp_path):
+    path = tmp_path / "word-feedback.json"
+    path.write_text(json.dumps({"a": {"head": "A", "vote": "up", "at": 5}, "b": "junk", "c": {"vote": "maybe"},
+                                "d": {"vote": "down", "at": "x"}}), "utf-8")
+    assert learning.Marks(path).examples() == {"up": ["A"], "down": ["d"]}
+
+
+def test_level_note_is_empty_without_marks():
+    assert learning.level_note({"up": [], "down": []}) == ""
+    head = "学习者对以前选出的词的反馈（据此把握选词难度；地道的短语和习语仍然要选）：\n"
+    down = "- 觉得太简单，不要再选这一类：perform、calm down\n"
+    up = "- 觉得值得学，选得对：leverage\n"
+    assert learning.level_note({"up": [], "down": ["perform", "calm down"]}) == head + down
+    assert learning.level_note({"up": ["leverage"], "down": []}) == head + up
+    assert learning.level_note({"up": ["leverage"], "down": ["perform", "calm down"]}) == head + down + up

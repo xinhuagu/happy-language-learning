@@ -17,7 +17,7 @@ def make(tmp_path, fn=None, workers=3, now=None):
     that translates every line and picks its first word plus one phrase that is not in the line."""
     calls, jobs = [], []
 
-    def fake(cues, start, count, title, model, reference="", note=""):
+    def fake(cues, start, count, title, model, reference="", note="", level=""):
         calls.append((start, count))
         if fn:
             return fn(cues, start, count, reference)
@@ -279,7 +279,7 @@ def test_stream_reads_the_hidden_set_at_every_reply(tmp_path):
     hidden = set()
     jobs = []
 
-    def fake(cues, start, count, title, model, reference="", note=""):
+    def fake(cues, start, count, title, model, reference="", note="", level=""):
         return {i: {"i": i, "zh": "译", "items": [{"text": cues[i]["words"][0], "head": "h0", "pos": "n.", "ipa": "/x/", "zh": "义"}]}
                 for i in range(start, start + count)}
 
@@ -296,3 +296,20 @@ def test_stream_reads_the_hidden_set_at_every_reply(tmp_path):
     assert all(r["items"][0]["head"] == "h0" for r in saved.values())
     hidden.clear()
     assert heads(st.sync("nf", "123", 0, 3, 0)) == ["h0"] * 3
+
+
+def test_stream_passes_the_level_of_the_moment(tmp_path):
+    level, seen, jobs = ["one"], [], []
+
+    def fake(cues, start, count, title, model, reference="", note="", level=""):
+        seen.append(level)
+        return {i: {"i": i, "zh": "译", "items": []} for i in range(start, start + count)}
+
+    st = stream.Store(tmp_path, annotate=fake, workers=1, run=jobs.append, level=lambda: level[0])
+    st.open("nf", "123", "T", ttml(30), None)
+    st.sync("nf", "123", 0, 3, 0)
+    drain(jobs)
+    level[0] = "two"
+    st.sync("nf", "123", 20, 23, 0)
+    drain(jobs)
+    assert seen == ["one", "two"]
