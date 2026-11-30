@@ -363,7 +363,11 @@ const NOT_SAVED = '这次没记上，请稍后再点一次';
 
 // send a mark (vote: "up", "down" or null to take it back); true when the server confirmed it
 async function sendVote(body) {
-  try { return (await post('/api/words/vote', body)).ok; } catch { return false; }
+  try {
+    const res = await post('/api/words/vote', body);
+    if (res.status !== 200) console.warn('vote not recorded:', res.status, body);
+    return res.status === 200;
+  } catch (err) { console.warn('vote request failed:', err, body); return false; }
 }
 
 // "我标过的词" at the bottom of the library: every marked word, with a way to take the mark back
@@ -557,6 +561,7 @@ async function player(id) {
 
   // the viewer's marks: word key -> "up" (worth learning) | "down" (too easy)
   let votes = d.votes || {};
+  const pending = new Set();   // words with a mark on its way to the server
   const THUMB = 'M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z';
   const VOTES = [['up', '生词，挑得对（按 , ）'], ['down', '太简单（按 . ）']];
   function voteButton(kind, title, ei) {
@@ -599,7 +604,10 @@ async function player(id) {
 
   // The same mark again takes it back. Shown at once, then stored; put back if the server does not confirm.
   async function onVote(ei, kind) {
-    const en = d.entries[ei], key = wordKey(en.head), before = votes[key];
+    const en = d.entries[ei], key = wordKey(en.head);
+    if (pending.has(key)) return;   // one request at a time per word, so the rollback below is always right
+    pending.add(key);
+    const before = votes[key];
     const vote = before === kind ? null : kind;
     const show = v => {
       votes = { ...votes };
@@ -607,9 +615,11 @@ async function player(id) {
       showVotes();
     };
     show(vote);
-    if (await sendVote({ head: en.head, vote, pos: en.pos, zh: en.zh, source: id })) return;
-    show(before);
-    notice(NOT_SAVED);
+    try {
+      if (await sendVote({ head: en.head, vote, pos: en.pos, zh: en.zh, source: id })) return;
+      show(before);
+      notice(NOT_SAVED);
+    } finally { pending.delete(key); }
   }
 
   let curCue = -2, curHit = -2, lit = -1;   // lit: the entry marked as on, or -1
