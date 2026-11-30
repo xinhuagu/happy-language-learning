@@ -1,6 +1,6 @@
 """Translation and word selection: the prompt and the call to the Claude Code CLI.
 
-Shared by the local/YouTube pipeline (hel.py) and Netflix mode (netflix.py), so both pick words by the
+Shared by the local/YouTube pipeline (hel.py) and streaming mode (stream.py), so both pick words by the
 same rules.
 """
 import json

@@ -32,7 +32,7 @@ def key(head):
     return head.strip().lower()
 
 
-def _write(path, obj):
+def write_json(path, obj):
     """Replace the file in one step, so a crash never leaves half of it."""
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=False), "utf-8")
@@ -55,7 +55,7 @@ class Marks:
 
     def votes(self):
         with self.lock:
-            return {key: w["vote"] for key, w in self.words.items() if isinstance(w, dict) and w.get("vote") in ("up", "down")}
+            return {k: w["vote"] for k, w in self.words.items() if isinstance(w, dict) and w.get("vote") in ("up", "down")}
 
     def set(self, head, vote, pos="", zh="", source=""):
         """Record `vote` ("up", "down", or None to take a mark back) for the word `head`."""
@@ -69,4 +69,4 @@ class Marks:
                 self.words[word] = {"head": head.strip(), "vote": vote, "pos": str(pos or ""), "zh": str(zh or ""),
                                    "source": str(source or ""), "at": int(self.clock())}
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            _write(self.path, self.words)
+            write_json(self.path, self.words)

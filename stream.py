@@ -1,18 +1,27 @@
-"""Netflix mode: subtitles read from the Netflix player by the browser extension are translated and
-annotated here, line by line, while the episode plays. The video itself never leaves Netflix.
+"""Streaming mode: subtitles read from a video site's player by the browser extension are translated and
+annotated here, line by line, while the video plays. The video itself never leaves the site.
 """
 import functools
 import hashlib
 import json
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import annotate
-from learning import Marks as Feedback, _write, english_cues  # Feedback goes when this module does
+from learning import english_cues, write_json
 from subtitles import fallback_zh, parse_ttml
 from annotate import OFFICIAL_NOTE, Declined, locate
+
+
+SITES = {"nf": "Netflix", "pv": "Prime Video"}  # site code (the folder prefix) -> name shown to Claude
+
+
+def valid_id(vid):
+    """Whether `vid` can be a folder name here: letters, digits, . _ -, 1-80 characters, no leading dot."""
+    return isinstance(vid, str) and re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,79}", vid) is not None
 
 
 # ---------------------------------------------------------------- one episode at a time, line by line
@@ -24,7 +33,7 @@ MAX_RANGE = 400    # most lines one sync may ask for, whatever the page sends
 BACKOFF = (30, 60, 120, 300, 600)  # seconds to wait after 1, 2, 3... failures in a row
 
 ZH_REFERENCE = """
-参考译文（Netflix 官方中文字幕在同一时间段的内容；它的断句和上面的英文行不是一一对应的）：
+参考译文（{name} 官方中文字幕在同一时间段的内容；它的断句和上面的英文行不是一一对应的）：
 {ref}
 
 请用它确定人名和专有名词的译法、称谓、语气和语境。译文仍然要逐行对应上面的英文行，不要照搬参考译文的断句。
@@ -64,8 +73,8 @@ class _Episode:
 
 
 class Store:
-    """Subtitle lines and their annotations for the episodes being watched, kept in
-    data_dir/nf-<Netflix video id>/. The page says which lines it wants (those ahead of the playhead);
+    """Subtitle lines and their annotations for the videos being watched, kept in
+    data_dir/<site>-<video id>/ (nf-123 for Netflix video 123). The page says which lines it wants (those ahead of the playhead);
     only those are sent to Claude, and a line that has been dealt with is never sent again."""
 
     def __init__(self, data_dir, annotate=annotate.annotate_lines, model="sonnet", workers=WORKERS,
@@ -79,10 +88,13 @@ class Store:
         self.retry_at = 0.0
         self.ticks = 0
 
-    def _load(self, vid):
+    def _folder(self, site, vid):
+        return self.dir / f"{site}-{vid}"
+
+    def _load(self, site, vid):
         """The episode from memory or disk; None when it was never opened."""
-        if vid not in self.episodes:
-            folder = self.dir / f"nf-{vid}"
+        if (site, vid) not in self.episodes:
+            folder = self._folder(site, vid)
             try:
                 d = json.loads((folder / "cues.json").read_text("utf-8"))
             except (OSError, ValueError):
@@ -93,10 +105,10 @@ class Store:
                 lines = {}
             # lines saved with a note like "（此行未翻译）" in place of a translation are asked again
             lines = {i: r for i, r in lines.items() if not annotate.is_placeholder(r.get("zh"))}
-            self.episodes[vid] = _Episode(d["title"], d["sha"], d["cues"], d["zh"], lines)
-        return self.episodes[vid]
+            self.episodes[site, vid] = _Episode(d["title"], d["sha"], d["cues"], d["zh"], lines)
+        return self.episodes[site, vid]
 
-    def open(self, vid, title, en_ttml, zh_ttml):
+    def open(self, site, vid, title, en_ttml, zh_ttml):
         cues = english_cues(parse_ttml(en_ttml))
         if not cues:
             raise ValueError("no english")
@@ -106,25 +118,25 @@ class Store:
             zh = []  # the Chinese is only a stopgap and a reference; go on without it
         sha = hashlib.sha1(en_ttml.encode()).hexdigest()
         with self.lock:
-            ep = self._load(vid)
+            ep = self._load(site, vid)
             if not ep or ep.sha != sha:
-                # first time, or Netflix changed the English subtitles: line numbers would no longer match
+                # first time, or the site changed the English subtitles: line numbers would no longer match
                 for c, nz in zip(cues, fallback_zh(cues, zh)):
                     c["nz"] = nz
-                ep = self.episodes[vid] = _Episode(title, sha, cues, zh)
-                folder = self.dir / f"nf-{vid}"
+                ep = self.episodes[site, vid] = _Episode(title, sha, cues, zh)
+                folder = self._folder(site, vid)
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / "lines.json").unlink(missing_ok=True)
-                _write(folder / "cues.json", {"title": title, "sha": sha, "cues": cues, "zh": zh})
+                write_json(folder / "cues.json", {"title": title, "sha": sha, "cues": cues, "zh": zh})
             elif title and title != ep.title:
-                # the name could not be read when the episode was first opened, or Netflix renamed it
+                # the name could not be read when the episode was first opened, or the site renamed it
                 ep.title = title
-                _write(self.dir / f"nf-{vid}" / "cues.json", {"title": title, "sha": sha, "cues": ep.cues, "zh": ep.zh})
+                write_json(self._folder(site, vid) / "cues.json", {"title": title, "sha": sha, "cues": ep.cues, "zh": ep.zh})
             return {"cues": ep.cues, "lines": [ep.lines[i] for i in sorted(ep.lines)], "seq": ep.seq}
 
-    def sync(self, vid, start, end, since):
+    def sync(self, site, vid, start, end, since):
         with self.lock:
-            ep = self._load(vid)
+            ep = self._load(site, vid)
             if not ep:
                 return None
             start = max(0, start)
@@ -145,23 +157,23 @@ class Store:
         jobs = []
         if self.clock() < self.retry_at:
             return jobs
-        for ep in sorted(self.episodes.values(), key=lambda e: -e.touched):
+        for (site, _), ep in sorted(self.episodes.items(), key=lambda kv: -kv[1].touched):
             while self.in_flight < self.workers and (batch := ep.next_batch()):
                 start, count = batch
                 ep.busy.update(range(start, start + count))
                 self.in_flight += 1
-                jobs.append(functools.partial(self._work, ep, start, count))
+                jobs.append(functools.partial(self._work, site, ep, start, count))
         return jobs
 
-    def _reference(self, ep, start, count):
+    def _reference(self, site, ep, start, count):
         t0, t1 = ep.cues[start]["s"] - 2, ep.cues[start + count - 1]["e"] + 2
         said = "\n".join(z["text"] for z in ep.zh if t0 <= z["s"] <= t1)
-        return ZH_REFERENCE.format(ref=said) if said else ""
+        return ZH_REFERENCE.format(name=SITES[site], ref=said) if said else ""
 
-    def _work(self, ep, start, count):
+    def _work(self, site, ep, start, count):
         try:
             got = self.annotate(ep.cues, start, count, ep.title, self.model,
-                                reference=self._reference(ep, start, count), note=OFFICIAL_NOTE)
+                                reference=self._reference(site, ep, start, count), note=OFFICIAL_NOTE)
             ok = True
         except Declined:
             # Claude would not work on this passage. That is its answer: the lines stay without
@@ -172,11 +184,11 @@ class Store:
         with self.lock:
             self.in_flight -= 1
             ep.busy.difference_update(range(start, start + count))
-            vid = next((v for v, e in self.episodes.items() if e is ep), None)  # None: reset while this ran
+            vid = next((v for (st, v), e in self.episodes.items() if e is ep), None)  # None: reset while this ran
             if ok and vid:
                 for i in range(start, start + count):
                     ep.finish(self._record(ep.cues[i], i, got.get(i) or {}))
-                _write(self.dir / f"nf-{vid}" / "lines.json", {str(i): r for i, r in ep.lines.items()})
+                write_json(self._folder(site, vid) / "lines.json", {str(i): r for i, r in ep.lines.items()})
             if ok:
                 self.failures = 0
             elif self.clock() >= self.retry_at:  # requests already running when the wait began don't add to it
