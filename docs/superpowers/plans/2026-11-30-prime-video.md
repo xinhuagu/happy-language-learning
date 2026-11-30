@@ -10,6 +10,15 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-shared-learning-layer-and-prime-design.md` — §3 holds everything measured on the real player on 2026-11-30 (both rounds); §2 the three "never" rules; §6.2 the adapter idea. The contract a site must meet is written at the top of `extension/learn/controller.js`.
 
+## Amended while executing
+
+The tasks below are kept as they were written; where they disagree with this note, this note and the code hold.
+
+- **Manifest matches:** only the video paths are registered, `https://www.amazon.de/gp/video/*` and `https://www.amazon.de/-/*/gp/video/*`, not the whole of `amazon.de` (Global Constraints, Task 3).
+- **Timeline instead of a fixed shift:** the fixed shift of Task 1 (`contentTime(videoSeconds, shift)`, Task 3's `shift`) was replaced by a timeline with interruptions (Task 6: lead, breaks, length; `HELSite.interrupted()`). Task 6 was added after the first run on the real player showed ad breaks being spliced into the video's own timeline as the playhead reaches them, and a seek across a break stopping playback ("Video Unavailable"). Seeks are now only made inside one stretch between breaks.
+- **Which title plays:** `matchReply` (Task 3) was replaced by the sticky `currentTitle`: a title is kept while the same source plays in the same `<video>`, and a new source there is named only by a newer reply.
+- **Wrong constraint:** the Global Constraints line saying `Remote` items (ad breaks) take no video time is wrong: they take none until they are spliced in, and then their full length.
+
 ## Global Constraints
 
 - Site code `pv`; folders `data/pv-<id>/`; the id is the `titleId` query parameter of the `GetVodPlaybackResources` request (e.g. `amzn1.dv.gti.0e966bc5-aa69-4ee8-a6e1-ee97f3c1dc5c`).
