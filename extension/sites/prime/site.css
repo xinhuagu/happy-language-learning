@@ -1,0 +1,2 @@
+/* Prime Video's own subtitles give way while the overlay is up */
+html.hel-on .atvwebplayersdk-captions-text { display: none !important; }

@@ -1,0 +1,182 @@
+// Prime Video mode, the half that runs inside the page (MAIN world, document_start): only here can the
+// player's own requests be seen. It answers the content script over window messages and never lets an
+// error of its own reach Prime Video. It never touches the player's subtitle switch, subtitle language
+// or audio: it only reads replies Prime asked for anyway, fetches subtitle files, and sets the playhead.
+(() => {
+  const MAX_BYTES = 3e6;                // a reply or subtitle file bigger than this is ignored
+  const seen = [];                      // what GetVodPlaybackResources replies said: { titleId, at, durationMs, subtitles, shift }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const post = msg => { try { window.postMessage({ hel: "page", ...msg }, location.origin); } catch {} };
+
+  // The detail page asks for the playback data of the episode and of its trailer as soon as it loads, long
+  // before play is pressed, so this has to be in place at document_start or those replies are never seen.
+  // Only the request path and the reply's content are looked at; the reply is read from a clone.
+  const origFetch = window.fetch;
+
+  function wanted(raw) {
+    try {
+      const u = new URL(String(raw), location.href);
+      return u.protocol === "https:" && u.hostname.endsWith(".amazon.de") && u.pathname.endsWith("/GetVodPlaybackResources");
+    } catch {
+      return false;
+    }
+  }
+
+  function keep(url, text) {
+    try {
+      if (typeof text !== "string" || text.length > MAX_BYTES) return;
+      const info = HELPrime.summarize(JSON.parse(text));
+      const titleId = HELPrime.titleId(url);
+      if (!info || !titleId) return;
+      seen.push({ titleId, at: Date.now(), ...info });
+      if (seen.length > 8) seen.shift();
+    } catch {}
+  }
+
+  function urlOf(input) {
+    if (typeof input === "string") return input;
+    if (input && typeof input.url === "string") return input.url;   // a Request
+    return input && typeof input.href === "string" ? input.href : String(input);   // a URL
+  }
+
+  try {
+    window.fetch = function (...args) {
+      const result = origFetch.apply(this, args);   // exactly what Prime gets back, whatever happens below
+      try {
+        const url = urlOf(args[0]);
+        if (wanted(url)) {
+          result.then(res => {
+            try {
+              if (!res || !res.ok) return;
+              const len = Number(res.headers.get("content-length"));
+              if (len > MAX_BYTES) return;
+              res.clone().text().then(text => keep(url, text), () => {});
+            } catch {}
+          }, () => {});
+        }
+      } catch {}
+      return result;
+    };
+  } catch {}
+
+  // The same for XMLHttpRequest, in case the player asks that way somewhere.
+  try {
+    const open = XMLHttpRequest.prototype.open;
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+      try { this.__helUrl = String(urlOf(url)); } catch {}
+      return open.call(this, method, url, ...rest);
+    };
+    XMLHttpRequest.prototype.send = function (...args) {
+      try {
+        const url = this.__helUrl;
+        if (url && wanted(url)) {
+          this.addEventListener("load", () => {
+            try {
+              const type = this.responseType;
+              if (type === "json") keep(url, this.response === null ? null : JSON.stringify(this.response));
+              else if (type === "" || type === "text") keep(url, this.responseText);
+            } catch {}
+          });
+        }
+      } catch {}
+      return send.apply(this, args);
+    };
+  } catch {}
+
+  // The <video> of the title that plays: the player element has the class only while something plays, and
+  // the page has a second <video> for the trailer elsewhere, so only the ones inside it count.
+  function player() {
+    try {
+      const el = document.getElementById("dv-web-player");
+      if (!el || !el.classList.contains("dv-player-fullscreen")) return null;
+      let video = null;
+      for (const v of el.querySelectorAll("video")) {
+        const d = v.duration;
+        if (Number.isFinite(d) && d > 0 && (!video || d > video.duration)) video = v;
+      }
+      return video ? { el, video } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // The reply that belongs to the playing video. Replies are told apart by length (the video's duration
+  // equals the title's full duration), because the video itself carries no title id.
+  function playing() {
+    const pl = player();
+    if (!pl) return null;
+    const m = HELPrime.matchReply(seen, pl.video.duration);
+    return m ? { ...pl, reply: m } : null;
+  }
+
+  let movieId = null;
+  setInterval(() => {
+    try {
+      const p = playing();
+      const id = p ? p.reply.titleId : null;
+      if (id === movieId) return;
+      movieId = id;
+      post({ event: "movie", movieId });
+    } catch {}
+  }, 500);
+
+  // A subtitle file as text, or null. Plain fetch without credentials; the original fetch, not our wrapper.
+  async function file(entry) {
+    try {
+      if (!entry || typeof entry.url !== "string" || !/^https:\/\//.test(entry.url)) return null;
+      const res = await origFetch.call(window, entry.url, { credentials: "omit", signal: AbortSignal.timeout(8000) });
+      if (!res.ok) return null;
+      const text = await res.text();
+      return text.length < MAX_BYTES && /<tt[\s>]/.test(text.slice(0, 2000)) ? text : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function waitFor(get, ms) {
+    const until = Date.now() + ms;
+    for (;;) {
+      const v = get();
+      if (v || Date.now() > until) return v || null;
+      await sleep(200);
+    }
+  }
+
+  async function tracks() {
+    const p = await waitFor(playing, 15000);
+    if (!p) return { ok: false, error: "no-player" };
+    const want = HELPrime.pickSubtitles(p.reply.subtitles);
+    if (!want.en) return { ok: false, error: "no-english" };
+    const [en, zh] = await Promise.all([file(want.en), want.zh ? file(want.zh) : null]);
+    if (!en) return { ok: false, error: "timeout" };
+    return { ok: true, movieId: p.reply.titleId, title: HELPrime.titleFromDocument(document.title), en, zh, shift: p.reply.shift };
+  }
+
+  window.addEventListener("message", async e => {
+    const d = e.data;
+    if (e.source !== window || !d || d.hel !== "content") return;
+    let reply;
+    try {
+      if (d.cmd === "tracks") reply = await tracks();
+      else if (d.cmd === "movie") reply = { ok: true, movieId };
+      else if (d.cmd === "seek") {
+        const pl = player();
+        const ms = Number(d.ms);
+        if (pl && Number.isFinite(ms) && ms >= 0) {
+          pl.video.currentTime = ms / 1000;
+          if (d.play) {
+            const r = pl.video.play();
+            if (r && r.catch) r.catch(() => {});
+          }
+          reply = { ok: true };
+        } else {
+          reply = { ok: false };
+        }
+      } else return;
+    } catch {
+      reply = { ok: false, error: "timeout" };
+    }
+    post({ id: d.id, ...reply });
+  });
+})();

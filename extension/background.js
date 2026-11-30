@@ -126,7 +126,12 @@ async function add(tab, raw) {
 // ---- Learning layer: the content script on a supported site reaches the local server through here,
 // because a page on another site may not call 127.0.0.1 itself.
 // The sites that have one: where they live, and which of their pages is a page where something plays.
-const SITES = [{ origin: "https://www.netflix.com/", watch: url => url.startsWith("https://www.netflix.com/watch/") }];
+// On amazon.de the player opens over the detail page without changing the address, so every video page
+// (/gp/video/..., also with a language prefix like /-/en/) counts; the rest of amazon.de does not.
+const SITES = [
+  { origin: "https://www.netflix.com/", watch: url => url.startsWith("https://www.netflix.com/watch/") },
+  { origin: "https://www.amazon.de/", watch: url => /^https:\/\/www\.amazon\.de\/(-\/[a-z]{2}\/)?gp\/video\//.test(url) },
+];
 const onSite = url => SITES.some(s => (url ?? "").startsWith(s.origin));
 const STREAM_API = ["/api/stream/open", "/api/stream/sync", "/api/words/vote"];
 
