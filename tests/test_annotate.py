@@ -88,3 +88,9 @@ def test_annotate_lines_asks_again_when_a_line_has_no_translation(monkeypatch):
     monkeypatch.setattr(annotate, "call_claude", lambda prompt, model: next(replies))
     got = annotate.annotate_lines(CUES, 5, 2, "T", "sonnet")
     assert {i: c["zh"] for i, c in got.items()} == {5: "- a", 6: "- b"}   # the reply that is whole wins over the pieces
+
+
+def test_words_are_picked_for_an_advanced_learner():
+    p = annotate.build_prompt("T", CUES, 0, 1)
+    assert "约 C1" in p and "C1/C2" in p and "B2 水平" not in p
+    assert "不要选 B2 及以下的常见词和日常口语" in p
