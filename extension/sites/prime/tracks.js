@@ -49,6 +49,27 @@
     return seen.filter(e => isObj(e) && Number.isFinite(e.durationMs) && Math.abs(e.durationMs / 1000 - videoSeconds) <= 1.5).pop() || null;
   }
 
+  // Which title is playing. Several replies can fit one duration (a prefetched next episode, another
+  // episode's data in the same page session), so once a title was picked it is kept while the same
+  // <video> still plays at the same duration and that title's reply is still among the matches; only
+  // otherwise the newest match is taken.
+  function currentTitle(previous, seen, videoSeconds, sameVideo) {
+    if (!Array.isArray(seen) || !Number.isFinite(videoSeconds) || videoSeconds <= 0) return null;
+    const fits = seen.filter(e => isObj(e) && typeof e.titleId === "string" && Number.isFinite(e.durationMs) && Math.abs(e.durationMs / 1000 - videoSeconds) <= 1.5);
+    if (sameVideo && previous !== null && fits.some(e => e.titleId === previous)) return previous;
+    return fits.length ? fits[fits.length - 1].titleId : null;
+  }
+
+  // What to announce as playing. An id is announced at once; "nothing" at once when the player is closed,
+  // but while it is open a moment without a usable duration (a seek, a buffering stall) is waited out:
+  // the previous id stays until `limit` polls in a row found nothing.
+  function announce(state, id, playerOpen, limit = 6) {
+    if (id !== null) return { movieId: id, idle: 0 };
+    if (!playerOpen) return { movieId: null, idle: 0 };
+    const idle = state.idle + 1;
+    return { movieId: idle >= limit ? null : state.movieId, idle };
+  }
+
   // The title a playback request is for, only if it is safe to use as a key.
   function titleId(requestUrl) {
     if (typeof requestUrl !== "string") return null;
@@ -64,7 +85,7 @@
     return documentTitle.replace(/^Watch /, "").replace(/ \| Prime Video$/, "").trim();
   }
 
-  const HELPrime = { pickSubtitles, shiftSeconds, summarize, matchReply, titleId, titleFromDocument };
+  const HELPrime = { pickSubtitles, shiftSeconds, summarize, matchReply, currentTitle, announce, titleId, titleFromDocument };
   globalThis.HELPrime = HELPrime;
   if (typeof module !== "undefined") module.exports = HELPrime;
 })();

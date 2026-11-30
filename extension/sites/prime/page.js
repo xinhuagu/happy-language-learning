@@ -45,32 +45,34 @@
       try {
         const url = urlOf(args[0]);
         if (wanted(url)) {
+          // a derived promise, so a rejection Prime itself leaves unhandled is still reported as such
           result.then(res => {
-            try {
-              if (!res || !res.ok) return;
-              const len = Number(res.headers.get("content-length"));
-              if (len > MAX_BYTES) return;
-              res.clone().text().then(text => keep(url, text), () => {});
-            } catch {}
-          }, () => {});
+            if (!res || !res.ok) return;
+            const len = Number(res.headers.get("content-length"));
+            if (len > MAX_BYTES) return;
+            return res.clone().text().then(text => keep(url, text));
+          }).catch(() => {});
         }
       } catch {}
       return result;
     };
   } catch {}
 
-  // The same for XMLHttpRequest, in case the player asks that way somewhere.
+  // The same for XMLHttpRequest, in case the player asks that way somewhere. The address is kept on the
+  // side (not as a property of Prime's object) and open() is passed on exactly as it came.
   try {
     const open = XMLHttpRequest.prototype.open;
     const send = XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-      try { this.__helUrl = String(urlOf(url)); } catch {}
-      return open.call(this, method, url, ...rest);
+    const urls = new WeakMap(), hooked = new WeakSet();
+    XMLHttpRequest.prototype.open = function (method, url) {
+      try { urls.set(this, String(urlOf(url))); } catch {}
+      return open.apply(this, arguments);
     };
-    XMLHttpRequest.prototype.send = function (...args) {
+    XMLHttpRequest.prototype.send = function () {
       try {
-        const url = this.__helUrl;
-        if (url && wanted(url)) {
+        const url = urls.get(this);
+        if (url && wanted(url) && !hooked.has(this)) {
+          hooked.add(this);
           this.addEventListener("load", () => {
             try {
               const type = this.responseType;
@@ -80,7 +82,7 @@
           });
         }
       } catch {}
-      return send.apply(this, args);
+      return send.apply(this, arguments);
     };
   } catch {}
 
@@ -102,21 +104,29 @@
   }
 
   // The reply that belongs to the playing video. Replies are told apart by length (the video's duration
-  // equals the title's full duration), because the video itself carries no title id.
+  // equals the title's full duration), because the video itself carries no title id. Once a title is
+  // picked it is kept for as long as the same <video> plays at the same duration: a reply for another
+  // title of nearly the same length (a prefetched next episode) must not switch it mid-episode.
+  let lastVideo = null, lastDuration = 0;
   function playing() {
     const pl = player();
     if (!pl) return null;
-    const m = HELPrime.matchReply(seen, pl.video.duration);
-    return m ? { ...pl, reply: m } : null;
+    const same = pl.video === lastVideo && pl.video.duration === lastDuration;
+    const id = HELPrime.currentTitle(movieId, seen, pl.video.duration, same);
+    if (id === null) return null;
+    return { ...pl, id, reply: HELPrime.matchReply(seen.filter(e => e.titleId === id), pl.video.duration) };
   }
 
-  let movieId = null;
+  let movieId = null, state = { movieId: null, idle: 0 };
   setInterval(() => {
     try {
       const p = playing();
-      const id = p ? p.reply.titleId : null;
-      if (id === movieId) return;
-      movieId = id;
+      if (p) { lastVideo = p.video; lastDuration = p.video.duration; }
+      // a moment without a usable duration while the player is open does not count as "stopped"
+      const open = !!document.getElementById("dv-web-player")?.classList.contains("dv-player-fullscreen");
+      state = HELPrime.announce(state, p ? p.id : null, open);
+      if (state.movieId === movieId) return;
+      movieId = state.movieId;
       post({ event: "movie", movieId });
     } catch {}
   }, 500);
@@ -126,7 +136,7 @@
     try {
       if (!entry || typeof entry.url !== "string" || !/^https:\/\//.test(entry.url)) return null;
       const res = await origFetch.call(window, entry.url, { credentials: "omit", signal: AbortSignal.timeout(8000) });
-      if (!res.ok) return null;
+      if (!res.ok || Number(res.headers.get("content-length")) > MAX_BYTES) return null;
       const text = await res.text();
       return text.length < MAX_BYTES && /<tt[\s>]/.test(text.slice(0, 2000)) ? text : null;
     } catch {

@@ -24,8 +24,8 @@
 //                                 "timeout" (the files could not be had)
 //      cmd "movie"             -> { ok: true, movieId }   what is playing now, null when nothing is
 //      cmd "seek" { ms, play } -> { ok }   move the playhead to ms milliseconds of video time, shift included
-//                                 (play: also start playing), through the site's own player, not through
-//                                 <video>.currentTime
+//                                 (play: also start playing), through whatever the site's player follows
+//                                 (its own API, or <video>.currentTime where the player accepts that)
 //    Unprompted, whenever what is playing changes (and null when it stops):
 //      { hel: "page", event: "movie", movieId }
 //    movieId is a string that is the same for the same episode and fits stream.valid_id (it becomes a

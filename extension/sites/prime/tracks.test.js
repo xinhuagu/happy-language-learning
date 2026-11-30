@@ -76,3 +76,32 @@ test("titleFromDocument strips Prime Video's decoration", () => {
   assert.equal(P.titleFromDocument("Some Film"), "Some Film");
   for (const j of [null, undefined, 5, {}]) assert.equal(P.titleFromDocument(j), "");
 });
+
+const rep = (titleId, ms) => ({ titleId, durationMs: ms });
+
+test("currentTitle keeps the title while the same video plays, even when a same-length reply arrives", () => {
+  const a = rep("A", 3756006), b = rep("B", 3756500);
+  assert.equal(P.currentTitle(null, [a], 3756.006, false), "A");
+  assert.equal(P.currentTitle("A", [a, b], 3756.006, true), "A");
+  assert.equal(P.currentTitle(null, [a, b], 3756.006, true), "B");   // nothing to keep: the newest
+});
+
+test("currentTitle takes the newest match when the video changes or the old title drops out", () => {
+  const a = rep("A", 3756006), b = rep("B", 3756500), c = rep("C", 1000000);
+  assert.equal(P.currentTitle("A", [a, b], 3756.006, false), "B");   // another video or duration
+  assert.equal(P.currentTitle("A", [b, c], 3756.006, true), "B");    // A no longer among the matches
+  assert.equal(P.currentTitle("A", [c], 3756.006, true), null);
+  for (const v of [NaN, 0, -1, null]) assert.equal(P.currentTitle("A", [a], v, true), null);
+  assert.equal(P.currentTitle("A", null, 10, true), null);
+});
+
+test("announce waits out a missing duration while the player is open, not when it is closed", () => {
+  let s = { movieId: "A", idle: 0 };
+  assert.deepEqual(P.announce(s, "B", true), { movieId: "B", idle: 0 });
+  assert.deepEqual(P.announce(s, null, false), { movieId: null, idle: 0 });
+  for (let i = 1; i <= 5; i++) { s = P.announce(s, null, true); assert.equal(s.movieId, "A"); }
+  s = P.announce(s, null, true);
+  assert.equal(s.movieId, null);
+  s = { movieId: "A", idle: 3 };
+  assert.equal(P.announce(s, "A", true).idle, 0);
+});

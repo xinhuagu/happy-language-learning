@@ -48,7 +48,8 @@
     },
     {
       "matches": [
-        "https://www.amazon.de/*"
+        "https://www.amazon.de/gp/video/*",
+        "https://www.amazon.de/-/*/gp/video/*"
       ],
       "js": [
         "sites/prime/tracks.js",
@@ -59,7 +60,8 @@
     },
     {
       "matches": [
-        "https://www.amazon.de/*"
+        "https://www.amazon.de/gp/video/*",
+        "https://www.amazon.de/-/*/gp/video/*"
       ],
       "js": [
         "learn/core.js",

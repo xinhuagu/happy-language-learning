@@ -128,11 +128,13 @@ async function add(tab, raw) {
 // The sites that have one: where they live, and which of their pages is a page where something plays.
 // On amazon.de the player opens over the detail page without changing the address, so every video page
 // (/gp/video/..., also with a language prefix like /-/en/) counts; the rest of amazon.de does not.
+const AMAZON_VIDEO = /^https:\/\/www\.amazon\.de\/(-\/[a-z]{2}\/)?gp\/video\//;
 const SITES = [
-  { origin: "https://www.netflix.com/", watch: url => url.startsWith("https://www.netflix.com/watch/") },
-  { origin: "https://www.amazon.de/", watch: url => /^https:\/\/www\.amazon\.de\/(-\/[a-z]{2}\/)?gp\/video\//.test(url) },
+  { watch: url => url.startsWith("https://www.netflix.com/watch/"), on: url => url.startsWith("https://www.netflix.com/") },
+  // the content scripts run only on these video paths, so only tabs there may call the server
+  { watch: url => AMAZON_VIDEO.test(url), on: url => AMAZON_VIDEO.test(url) },
 ];
-const onSite = url => SITES.some(s => (url ?? "").startsWith(s.origin));
+const onSite = url => SITES.some(s => s.on(url ?? ""));
 const STREAM_API = ["/api/stream/open", "/api/stream/sync", "/api/words/vote"];
 
 async function callServer(path, body) {
