@@ -49,15 +49,15 @@ PRIME_ZH = '''<?xml version="1.0" encoding="utf-8"?>
 
 
 def test_parse_ttml_reads_clock_times_spans_and_breaks():
-    # times are the clock values rounded to 2 decimals (73.115 is 73.11 as a float)
+    # the clock times rounded to two decimals
     assert subtitles.parse_ttml(PRIME) == [
-        {"s": round(2.128, 2), "e": 4.13, "text": "[grand atmospheric music builds]"},
-        {"s": round(73.115, 2), "e": round(76.786, 2),
+        {"s": 2.13, "e": 4.13, "text": "[grand atmospheric music builds]"},
+        {"s": 73.11, "e": 76.79,
          "text": "[salesman] The president of our company, Mr. Tyrell, has authorized us"}]
 
 
 def test_prime_chinese_line_and_its_fallback_pairing():
     zh = subtitles.parse_ttml(PRIME_ZH)
-    assert zh == [{"s": round(73.115, 2), "e": round(76.786, 2), "text": "我们公司的总裁泰瑞尔先生 已经放话批准了"}]
+    assert zh == [{"s": 73.11, "e": 76.79, "text": "我们公司的总裁泰瑞尔先生 已经放话批准了"}]
     en = subtitles.parse_ttml(PRIME)
     assert subtitles.fallback_zh(en, zh) == ["", "我们公司的总裁泰瑞尔先生 已经放话批准了"]

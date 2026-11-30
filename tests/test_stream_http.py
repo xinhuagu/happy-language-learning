@@ -204,6 +204,6 @@ def test_a_prime_title_is_opened_and_synced(server, tmp_path):
     assert s == 200 and len(r["cues"]) == 1
     assert (tmp_path / f"pv-{vid}").is_dir()
     s, r = post("/api/stream/sync", {"site": "pv", "id": vid, "start": 0, "end": 1, "since": 0}, origin=EXT)
-    assert s == 200 and r["error"] is None
+    assert s == 200 and r["error"] is None and r["lines"] == []   # the first sync asks for the lines ...
     s, r = post("/api/stream/sync", {"site": "pv", "id": vid, "start": 0, "end": 1, "since": 0}, origin=EXT)
-    assert [l["zh"] for l in r["lines"]] == ["译0"]
+    assert [l["zh"] for l in r["lines"]] == ["译0"]               # ... the second collects them
