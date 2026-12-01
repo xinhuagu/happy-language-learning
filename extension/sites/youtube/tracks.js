@@ -4,8 +4,9 @@
   const FILES = "https://www.youtube.com/api/timedtext";
 
   // Which of the tracks the player lists to read ({ languageCode, kind, baseUrl }; kind "asr" is speech
-  // recognition): English and Chinese as somebody wrote them, and the English as heard (timed by the sound). `auto` says that English exists only as
-  // recognised speech: without punctuation or sentences, not something to learn from as it stands.
+  // recognition): English and Chinese as somebody wrote them, and the English as heard (timed by the sound). When
+  // English exists only as recognised speech, that is the English (`auto` says so: it comes without
+  // punctuation or capitals, which the server has put in), and there is nothing to time it against.
   function pickTracks(list) {
     const all = (Array.isArray(list) ? list : []).filter(t => t && typeof t.languageCode === "string" && typeof t.baseUrl === "string");
     const written = all.filter(t => t.kind !== "asr");
@@ -19,7 +20,7 @@
     const en = first(written, ["en", "en-US", "en-GB"], "en");
     const zh = first(written, ["zh-Hans", "zh-CN", "zh", "zh-SG", "zh-Hant", "zh-TW", "zh-HK"], "zh");
     const heard = all.find(t => t.kind === "asr" && t.languageCode.split("-")[0] === "en") || null;
-    return { en, zh, heard, auto: !en && !!heard };
+    return en ? { en, zh, heard, auto: false } : { en: heard, zh, heard: null, auto: !!heard };
   }
 
   function parse(raw) {

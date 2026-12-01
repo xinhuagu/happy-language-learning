@@ -784,7 +784,7 @@ class Handler(BaseHTTPRequestHandler):
                 title, en, zh, heard = body.get("title") or "", body["en"], body.get("zh"), body.get("heard")
                 if not isinstance(title, str) or not isinstance(en, str) or not all(x is None or isinstance(x, str) for x in (zh, heard)):
                     raise ValueError("types")
-                reply = dict(STREAM.open(site, vid, title, en, zh, heard), votes=MARKS.votes())
+                reply = dict(STREAM.open(site, vid, title, en, zh, heard, auto=body.get("auto") is True), votes=MARKS.votes())
             else:
                 span = [body[k] for k in ("start", "end", "since")]
                 if any(type(n) is not int for n in span):

@@ -19,7 +19,7 @@ test("pickTracks takes written English and Simplified Chinese before the others"
 });
 
 test("pickTracks: recognised speech is not English to learn from, and it says so", () => {
-  assert.deepEqual(C.pickTracks([t("en", "asr"), t("zh-CN")]), { en: null, zh: t("zh-CN"), heard: t("en", "asr"), auto: true });
+  assert.deepEqual(C.pickTracks([t("en", "asr"), t("zh-CN")]), { en: t("en", "asr"), zh: t("zh-CN"), heard: null, auto: true });
   assert.deepEqual(C.pickTracks([t("de"), t("de", "asr")]), { en: null, zh: null, heard: null, auto: false });
   for (const bad of [null, undefined, "x", [null, {}, { languageCode: "en" }]]) assert.deepEqual(C.pickTracks(bad), { en: null, zh: null, heard: null, auto: false });
 });

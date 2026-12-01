@@ -13,7 +13,7 @@ from pathlib import Path
 import annotate
 from learning import english_cues, visible_items, write_json
 from subtitles import fallback_zh, lag, moved, parse_ttml
-from annotate import OFFICIAL_NOTE, Declined, locate
+from annotate import ASR_NOTE, OFFICIAL_NOTE, Declined, locate
 
 
 SITES = {"nf": "Netflix", "pv": "Prime Video", "yts": "YouTube"}  # site code (the folder prefix) -> name shown to Claude
@@ -46,6 +46,13 @@ CAPITALS = """
 只改大小写：词、标点和词的顺序必须与原行完全一致，不要增删任何内容。
 """
 
+RECOGNISED = """
+这些字幕是语音识别出来的，没有标点和大小写。请在每一行的输出里加一个字段 "en"：给该行加上标点和正常大小写后的
+整行英文（句子开头、人名、地名、专有名词和 I 大写；一句话被拆成多行时，接着上一行说下去的行开头不大写，没说完的行末尾
+不加句号）。例如 "so what i want to talk about today is" 的 "en" 是 "So what I want to talk about today is"。
+只加标点、改大小写：词本身、词数和词的顺序必须与原行完全一致，不要改正、增删或合并任何词。
+"""
+
 
 def shouted(words):
     """Whether a line is written all in capitals: nothing in lower case, and a word long enough to tell
@@ -61,9 +68,25 @@ def in_capitals(cues):
     return sum(1 for c in cues if shouted(c["words"])) > lower
 
 
+def rolled(lines):
+    """Recognised speech as lines that follow one another: the site keeps each line up while the next
+    one is said under it, so here a line ends where the next begins."""
+    lines = sorted(lines, key=lambda c: c["s"])
+    return [dict(c, e=min(c["e"], lines[i + 1]["s"]) if i + 1 < len(lines) and lines[i + 1]["s"] > c["s"] else c["e"])
+            for i, c in enumerate(lines)]
+
+
+def bare(cues):
+    """Whether recognised speech came without punctuation (older recognition; now it mostly has it, and
+    capitals): fewer than one line in ten has any."""
+    return 10 * sum(1 for c in cues if re.search(r"[.,?!]", " ".join(c["words"]))) < len(cues)
+
+
 class _Episode:
-    def __init__(self, title, sha, cues, zh, lines=None):
+    def __init__(self, title, sha, cues, zh, lines=None, auto=False):
         self.title, self.sha, self.cues, self.zh = title, sha, cues, zh
+        self.auto = auto    # the English is recognised speech: the words not all right
+        self.bare = auto and bare(cues)   # and without punctuation or capitals
         self.lines = {}     # line number -> record, for every line that has been dealt with
         self.stamp = {}     # line number -> its place in the order lines were finished
         self.seq = 0
@@ -134,11 +157,12 @@ class Store:
             if in_capitals(d["cues"]):
                 lines = {i: r for i, r in lines.items()
                          if "en" in r or not (0 <= i < len(d["cues"]) and shouted(d["cues"][i]["words"]))}
-            self.episodes[site, vid] = _Episode(d["title"], d["sha"], d["cues"], d["zh"], lines)
+            self.episodes[site, vid] = _Episode(d["title"], d["sha"], d["cues"], d["zh"], lines, d.get("auto") is True)
         return self.episodes[site, vid]
 
-    def open(self, site, vid, title, en_ttml, zh_ttml, heard_ttml=None):
-        """`heard_ttml`: the site's recognised speech for the same video, when it has one. It is timed by
+    def open(self, site, vid, title, en_ttml, zh_ttml, heard_ttml=None, auto=False):
+        """`auto`: the English is the site's recognised speech, there being none that somebody wrote.
+        `heard_ttml`: the site's recognised speech for the same video, when it has one. It is timed by
         the sound, so it tells when the written subtitles are timed for another cut of the video."""
         en = parse_ttml(en_ttml)
         try:
@@ -151,27 +175,27 @@ class Store:
             late = 0.0
         if late:  # the Chinese of an upload is timed like its English
             en, zh = moved(en, late), moved(zh, late)
-        cues = english_cues(en)
+        cues = english_cues(rolled(en) if auto else en)
         if not cues:
             raise ValueError("no english")
         sha = hashlib.sha1(en_ttml.encode()).hexdigest()
         with self.lock:
             ep = self._load(site, vid)
             read = lambda cs: [(c["s"], c["e"], c["words"]) for c in cs]
-            if not ep or ep.sha != sha or read(ep.cues) != read(cues):
+            if not ep or ep.sha != sha or ep.auto != auto or read(ep.cues) != read(cues):
                 # first time, or the site changed the English subtitles, or the file is read differently now
                 # than when the folder was written: line numbers would no longer match
                 for c, nz in zip(cues, fallback_zh(cues, zh)):
                     c["nz"] = nz
-                ep = self.episodes[site, vid] = _Episode(title, sha, cues, zh)
+                ep = self.episodes[site, vid] = _Episode(title, sha, cues, zh, auto=auto)
                 folder = self._folder(site, vid)
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / "lines.json").unlink(missing_ok=True)
-                write_json(folder / "cues.json", {"title": title, "sha": sha, "cues": cues, "zh": zh})
+                write_json(folder / "cues.json", {"title": title, "sha": sha, "cues": cues, "zh": zh, "auto": auto})
             elif title and title != ep.title:
                 # the name could not be read when the episode was first opened, or the site renamed it
                 ep.title = title
-                write_json(self._folder(site, vid) / "cues.json", {"title": title, "sha": sha, "cues": ep.cues, "zh": ep.zh})
+                write_json(self._folder(site, vid) / "cues.json", {"title": title, "sha": sha, "cues": ep.cues, "zh": ep.zh, "auto": ep.auto})
             return {"cues": ep.cues, "lines": self._shown([ep.lines[i] for i in sorted(ep.lines)]), "seq": ep.seq}
 
     def _shown(self, lines):
@@ -216,14 +240,15 @@ class Store:
         return ZH_REFERENCE.format(name=SITES[site], ref=said) if said else ""
 
     def _work(self, site, ep, start, count):
-        loud = [i for i in range(start, start + count) if ep.capitals and shouted(ep.cues[i]["words"])]
-        reference = self._reference(site, ep, start, count) + (CAPITALS if loud else "")
+        # the lines whose ordinary form is asked for: every line of recognised speech, the ones in capitals
+        loud = [i for i in range(start, start + count) if ep.bare or ep.capitals and shouted(ep.cues[i]["words"])]
+        reference = self._reference(site, ep, start, count) + (RECOGNISED if ep.bare else CAPITALS if loud else "")
         try:
             # Now and then the capitals come back as they went: asked once more when that is most of them.
             for _ in range(2):
                 got = self.annotate(ep.cues, start, count, ep.title, self.model, reference=reference,
-                                    note=OFFICIAL_NOTE, level=self.level())
-                if 2 * sum("en" in self._record(ep.cues[i], i, got.get(i) or {}) for i in loud) >= len(loud):
+                                    note=ASR_NOTE if ep.auto else OFFICIAL_NOTE, level=self.level())
+                if 2 * sum("en" in self._record(ep.cues[i], i, got.get(i) or {}, ep.bare) for i in loud) >= len(loud):
                     break
             ok = True
         except Declined:
@@ -238,7 +263,7 @@ class Store:
             vid = next((v for (_, v), e in self.episodes.items() if e is ep), None)  # None: reset while this ran
             if ok and vid:
                 for i in range(start, start + count):
-                    ep.finish(self._record(ep.cues[i], i, got.get(i) or {}))
+                    ep.finish(self._record(ep.cues[i], i, got.get(i) or {}, ep.bare))
                 write_json(self._folder(site, vid) / "lines.json", {str(i): r for i, r in ep.lines.items()})
             if ok:
                 self.failures = 0
@@ -250,7 +275,7 @@ class Store:
             self.run(job)
 
     @staticmethod
-    def _record(cue, i, ann):
+    def _record(cue, i, ann, punctuated=False):
         items = []
         for it in ann.get("items") or []:
             if not isinstance(it, dict):
@@ -261,8 +286,9 @@ class Store:
                               "ipa": str(it.get("ipa") or ""), "zh": str(it.get("zh") or "")})
         record = {"i": i, "zh": str(ann.get("zh") or ""), "items": sorted(items, key=lambda x: x["a"])}
         # the line in ordinary case, for one that came in capitals: taken only when nothing but the case
-        # differs, so the word numbers of the items fit it too
+        # differs (for recognised speech: the case and the punctuation), so the word numbers of the items fit it too
         en = str(ann.get("en") or "").split()
-        if en != cue["words"] and [w.lower() for w in en] == [w.lower() for w in cue["words"]]:
+        same = (lambda w: re.sub(r"[^a-z0-9]", "", w.lower())) if punctuated else str.lower
+        if en != cue["words"] and [same(w) for w in en] == [same(w) for w in cue["words"]]:
             record["en"] = en
         return record

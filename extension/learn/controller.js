@@ -17,7 +17,7 @@
 // 2. The page script (page world) answers over window.postMessage on the page's own origin. A request is
 //    { hel: "content", id, cmd, ...args }; the reply is { hel: "page", id, ...fields } with the same id, and
 //    must come within the time this file waits (45 s for tracks, 3 s for the others), or it counts as lost.
-//      cmd "tracks"            -> { ok: true, movieId, title, en, zh, heard, timeline }   en and zh are the subtitle
+//      cmd "tracks"            -> { ok: true, movieId, title, en, zh, heard, auto, timeline }   en and zh are the subtitle
 //                                 files as text (TTML), zh may be null; title may be "". heard is optional: the
 //                                 site's recognised speech for the same video (TTML), for a site whose written
 //                                 subtitles can be timed for another cut of the video. timeline is optional; without
@@ -29,9 +29,7 @@
 //                                 its length then); length = the video's duration with nothing spliced in.
 //                                 Video time = programme time + lead + the interruptions spliced in before it;
 //                                 or { ok: false, error } with "no-player" (nothing is playing),
-//                                 "no-english" (no English track: this episode is left alone, silently),
-//                                 "auto-only" (English only as recognised speech: left alone too, and the
-//                                 viewer is told once that adding the video to the library would work) or
+//                                 "no-english" (no English track: this episode is left alone, silently) or
 //                                 "timeout" (the files could not be had)
 //      cmd "movie"             -> { ok: true, movieId }   what is playing now, null when nothing is
 //      cmd "seek" { ms, play } -> { ok }   move the playhead to ms milliseconds of video time, lead and
@@ -165,19 +163,14 @@
     const tr = await page("tracks");
     if (my !== token) return;
     if (!tr.ok) {
-      const auto = tr.error === "auto-only";
-      fail(id, auto || tr.error === "no-english");  // nothing to learn from: stay out of the way, silently
-      if (auto && !told.has(id)) {                  // but say what would work, once
-        told.add(id);
-        HELOverlay.toast("这个视频只有自动字幕，这里显示不了；点工具栏的 Happy English 按钮可以加入本地处理");
-      }
+      fail(id, tr.error === "no-english");  // nothing to learn from: stay out of the way, silently
       return;
     }
     if (tr.movieId !== id) return;                           // it moved on meanwhile; that episode gets its own round
     // a timeline the site sent but that cannot be used: the clock and the seeks would go wrong, so not at all
     const desc = tr.timeline === undefined ? null : HELCore.timeline(tr.timeline);
     if (tr.timeline !== undefined && !desc) return fail(id);
-    const body = { site: HELSite.site, id, title: tr.title, en: tr.en, zh: tr.zh, heard: tr.heard };
+    const body = { site: HELSite.site, id, title: tr.title, en: tr.en, zh: tr.zh, heard: tr.heard, auto: !!tr.auto };
     const opened = await api("/api/stream/open", body);
     if (my !== token) return;
     const box = container();

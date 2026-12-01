@@ -423,3 +423,52 @@ def test_written_lines_that_come_late_are_put_where_the_speech_is(tmp_path):
     r = st.open("yts", "v", "T", lines(6.5, 5), zh, lines(0, 4))
     assert abs(r["cues"][0]["s"]) < 0.3 and abs(r["cues"][1]["s"] - 2.5) < 0.3 and r["cues"][0]["nz"] == "中"
     assert st.open("yts", "w", "T", lines(6.5, 5), zh)["cues"][0]["s"] == 6.5   # nothing to go by: as written
+
+
+def rolling(lines):
+    """Recognised speech the way YouTube serves it: each line stays up while the next is said."""
+    ps = "".join(f'<p begin="{i * 2}0000000t" end="{i * 2 + 4}0000000t">{t}</p>' for i, t in enumerate(lines))
+    return f'<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div>{ps}</div></body></tt>'
+
+
+def test_recognised_speech_lines_end_where_the_next_begins(tmp_path):
+    st, _, _ = make(tmp_path)
+    r = st.open("yts", "v1", "T", rolling(["Hello there, my", "friend. How are", "you today?"]), None, auto=True)
+    assert [(c["s"], c["e"]) for c in r["cues"]] == [(0.0, 2.0), (2.0, 4.0), (4.0, 8.0)]
+    assert json.loads((tmp_path / "yts-v1" / "cues.json").read_text("utf-8"))["auto"] is True
+
+
+def test_recognised_speech_without_punctuation_gets_it(tmp_path):
+    def fn(cues, start, count, reference):
+        assert "语音识别" in reference
+        fixed = {0: "So what I want to", 1: "talk about, today, is London.", 2: "it was changed here"}
+        return {i: {"i": i, "zh": "译", "items": [], "en": fixed.get(i, "")} for i in range(start, start + count)}
+
+    st, _, jobs = make(tmp_path, fn)
+    st.open("yts", "v2", "T", rolling(["so what i want to", "talk about today is london", "it is changed here"]), None, auto=True)
+    st.sync("yts", "v2", 0, 3, 0)
+    drain(jobs)
+    lines = st.sync("yts", "v2", 0, 3, 0)["lines"]
+    assert lines[0]["en"] == ["So", "what", "I", "want", "to"]
+    assert lines[1]["en"] == ["talk", "about,", "today,", "is", "London."]
+    assert "en" not in lines[2]   # a word was changed: the line stays as it came
+
+
+def test_recognised_speech_with_punctuation_is_left_as_it_is(tmp_path):
+    def fn(cues, start, count, reference):
+        assert "语音识别" not in reference
+        return {i: {"i": i, "zh": "译", "items": []} for i in range(start, start + count)}
+
+    st, _, jobs = make(tmp_path, fn)
+    st.open("yts", "v3", "T", rolling(["Hello there, my", "friend. How are", "you today?"]), None, auto=True)
+    st.sync("yts", "v3", 0, 3, 0)
+    drain(jobs)
+    assert all("en" not in r for r in st.sync("yts", "v3", 0, 3, 0)["lines"])
+
+
+def test_written_subtitles_replace_recognised_speech(tmp_path):
+    st, _, _ = make(tmp_path)
+    text = rolling(["Hello there, my", "friend."])
+    st.open("yts", "v4", "T", text, None, auto=True)
+    r = st.open("yts", "v4", "T", text, None)
+    assert [(c["s"], c["e"]) for c in r["cues"]] == [(0.0, 4.0), (2.0, 6.0)]

@@ -137,10 +137,10 @@
     if (!reply) return { ok: false, error: "no-player" };
     const list = reply.captions && reply.captions.playerCaptionsTracklistRenderer && reply.captions.playerCaptionsTracklistRenderer.captionTracks;
     const want = HELYouTube.pickTracks(list);
-    if (!want.en) return { ok: false, error: want.auto ? "auto-only" : "no-english" };
+    if (!want.en) return { ok: false, error: "no-english" };
     const got = await files(p, id, want);
     if (!got) return { ok: false, error: "timeout" };
-    return { ok: true, movieId: id, title: typeof data.title === "string" ? data.title : "", en: got.en, zh: got.zh, heard: got.heard || undefined };
+    return { ok: true, movieId: id, title: typeof data.title === "string" ? data.title : "", en: got.en, zh: got.zh, heard: got.heard || undefined, auto: want.auto };
   }
 
   window.addEventListener("message", async e => {
