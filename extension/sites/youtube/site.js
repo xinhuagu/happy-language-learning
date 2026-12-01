@@ -3,7 +3,7 @@
 (() => {
   const player = () => document.getElementById("movie_player");
   globalThis.HELSite = {
-    site: "yts",   // not "yt": data/yt-<id> is where a video added to the library lives
+    site: "yts",
     watching: () => location.pathname === "/watch",
     container: player,
     video: () => document.querySelector("#movie_player video.html5-main-video"),

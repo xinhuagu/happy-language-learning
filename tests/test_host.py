@@ -17,4 +17,3 @@ def test_ensure_starts_when_down(monkeypatch):
 def test_ensure_port_busy(monkeypatch):
     monkeypatch.setattr(host, "server_state", lambda: "other")
     assert host.handle({"ensure": True}) == {"ok": False, "error": "port busy"}
-    assert host.handle({"url": "https://example.com/v"}) == {"ok": False, "error": "port busy"}

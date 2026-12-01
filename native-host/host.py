@@ -1,12 +1,11 @@
 """Native messaging host for the Happy English Learning browser extension.
 
-The browser starts this for each click, sends one message {"url": ...} and reads one reply. It starts
-the player server when it isn't running, then queues the video through the server's own API.
+The extension starts this when the local server does not answer: it sends one message and reads one
+reply, {"ok": true} once the server is running (started here when it was not).
 Standard library only.
 """
 import json
 import os
-import re
 import struct
 import subprocess
 import sys
@@ -25,8 +24,9 @@ HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never thr
 def server_state():
     """'up' when our server answers, 'down' when nothing listens, 'other' when something else has the port."""
     try:
-        with HTTP.open(f"{BASE}/api/jobs", timeout=2) as r:
-            return "up" if isinstance(json.load(r), list) else "other"
+        with HTTP.open(f"{BASE}/api/health", timeout=2) as r:
+            reply = json.load(r)
+            return "up" if isinstance(reply, dict) and reply.get("app") == "happy-english" else "other"
     except urllib.error.HTTPError:
         return "other"
     except ValueError:
@@ -51,24 +51,8 @@ def start_server():
             subprocess.Popen(cmd, creationflags=flags, **opts)
 
 
-def check(url):
-    """Whether a YouTube video is already in the library or being processed. Never starts the server."""
-    m = re.search(r"[?&]v=([A-Za-z0-9_-]{11})", url)
-    if not m:
-        return {"ok": True, "state": "none"}
-    try:
-        with HTTP.open(f"{BASE}/api/jobs", timeout=1) as r:
-            jobs = json.load(r)
-        if any(m[1] in j["path"] and j["state"] in ("queued", "running") for j in jobs):
-            return {"ok": True, "state": "busy"}
-    except (OSError, ValueError, KeyError, TypeError):
-        pass  # server not running: the library folder still tells what is finished
-    done = (ROOT / "data" / f"yt-{m[1]}" / "data.json").is_file()
-    return {"ok": True, "state": "done" if done else "none"}
-
-
 def ensure_server():
-    """Make sure the player server is running, starting it when it is not."""
+    """Make sure the server is running, starting it when it is not."""
     state = server_state()
     if state == "other":
         return {"ok": False, "error": "port busy"}
@@ -84,23 +68,7 @@ def ensure_server():
 
 
 def handle(msg):
-    if "check" in msg:
-        return check(str(msg["check"]))
-    server = ensure_server()
-    if "ensure" in msg or not server["ok"]:  # streaming mode only needs the server; the extension talks to it directly
-        return server
-    url, started = msg.get("url"), server["started"]
-    req = urllib.request.Request(f"{BASE}/api/add", json.dumps({"url": url}).encode(),
-                                 {"Content-Type": "application/json"})
-    try:
-        with HTTP.open(req, timeout=15) as r:
-            return {"ok": True, "started": started, "job": json.load(r)}
-    except urllib.error.HTTPError as e:
-        try:
-            error = json.load(e).get("error", f"HTTP {e.code}")
-        except ValueError:
-            error = f"HTTP {e.code}"
-        return {"ok": False, "started": started, "error": error}
+    return ensure_server()
 
 
 def main():

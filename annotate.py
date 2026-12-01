@@ -1,7 +1,6 @@
 """Translation and word selection: the prompt and the call to the Claude Code CLI.
 
-Shared by the local/YouTube pipeline (hel.py) and streaming mode (stream.py), so both pick words by the
-same rules.
+Used by stream.py for the lines of the video being watched.
 """
 import json
 import os
@@ -40,17 +39,6 @@ PROMPT = """视频：《{title}》。下面是按时间顺序的英文字幕行�
 字幕行：
 {lines}
 {reference}"""
-
-REFERENCE = """
-参考文本（YouTube 自动字幕在同一时间段的识别结果，是另一套独立的语音识别；没有标点，本身也可能有错）：
-{ref}
-
-请用它校对上面的字幕行：某一行里如果有听错的词（尤其是人名、专有名词、数字、同音词），而参考文本或上下文能确定
-正确写法，就在该行的输出里加一个字段 "en": "校正后的整行英文"。
-只改确实听错的词，保留原来的断行、标点和大小写；不要润色，不要增删句子；两边都说得通时保留原文。
-没有问题的行不要输出 "en"。翻译（zh）和 items 都以校正后的英文为准。
-"""
-
 
 # Claude only ever receives the prompt text (title + subtitle lines). It runs with all tools
 # disabled and in an empty directory, so it has no way to read videos, audio or any other file.

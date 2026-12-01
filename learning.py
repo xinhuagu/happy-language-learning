@@ -37,20 +37,6 @@ def visible_items(items, hidden):
     return [it for it in items if key(it["head"]) not in hidden]
 
 
-def without_hidden(data, hidden):
-    """A copy of a local video's data.json without the hidden entries: their items leave the cues and
-    the entry numbers (`e`) of the others are renumbered. Everything else, counts and `n` included, stays."""
-    entries = data.get("entries", [])
-    new, kept = {}, []
-    for i, e in enumerate(entries):
-        if key(e["head"]) not in hidden:
-            new[i] = len(kept)
-            kept.append(e)
-    cues = [dict(c, items=[dict(it, e=new[it["e"]]) for it in c["items"] if it["e"] in new]) if "items" in c else c
-            for c in data.get("cues", [])]
-    return dict(data, entries=kept, cues=cues)
-
-
 def write_json(path, obj):
     """Replace the file in one step, so a crash never leaves half of it."""
     tmp = path.with_name(path.name + ".tmp")

@@ -167,24 +167,11 @@ def get(path, origin=None, host=None):
         return e.code, e.read().decode()
 
 
-def test_data_endpoint_leaves_out_marked_words_and_says_the_votes(server, tmp_path, monkeypatch):
-    monkeypatch.setattr(hel, "DATA", tmp_path)
-    (tmp_path / "v1").mkdir()
-    data = {"id": "v1", "title": "T", "entries": [{"head": "Easy", "count": 1}, {"head": "hard", "count": 1}],
-            "cues": [{"s": 0, "items": [{"a": 0, "b": 0, "e": 0, "n": 0}, {"a": 1, "b": 1, "e": 1, "n": 0}]}]}
-    raw = json.dumps(data)
-    (tmp_path / "v1" / "data.json").write_text(raw, "utf-8")
-    (tmp_path / "v2").mkdir()
-    (tmp_path / "v2" / "data.json").write_text("{broken", "utf-8")
-    assert post("/api/words/vote", {"head": "easy", "vote": "down"}, origin=EXT)[0] == 200
-    s, r = get("/api/data/v1")
-    assert s == 200 and [e["head"] for e in r["entries"]] == ["hard"] and r["cues"][0]["items"] == [{"a": 1, "b": 1, "e": 0, "n": 0}]
-    assert r["votes"] == {"easy": "down"}
-    assert (tmp_path / "v1" / "data.json").read_text("utf-8") == raw
-    post("/api/words/vote", {"head": "easy", "vote": None}, origin=EXT)
-    assert [e["head"] for e in get("/api/data/v1")[1]["entries"]] == ["Easy", "hard"]
-    with HTTP.open(BASE[0] + "/api/data/v2") as r:       # unreadable: answered as before, bytes as they are
-        assert r.read() == b"{broken"
+def test_the_library_is_gone_and_the_server_says_who_it_is(server):
+    assert get("/api/health") == (200, {"app": "happy-english"})
+    for path in ("/api/library", "/api/jobs", "/api/browse", "/api/data/v1", "/video/v1"):
+        assert get(path)[0] == 404
+    assert post("/api/add", {"url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"})[0] == 404
 
 
 def test_words_endpoint_lists_marks_newest_first(server):

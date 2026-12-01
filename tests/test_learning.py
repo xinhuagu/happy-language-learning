@@ -58,18 +58,6 @@ def test_hidden_matches_whatever_the_capitals_and_spaces(tmp_path):
     assert len(items) == 2
 
 
-def test_without_hidden_renumbers_and_keeps_the_rest():
-    data = {"title": "T", "entries": [{"head": "a", "count": 1}, {"head": "b", "count": 2}, {"head": "c", "count": 1}],
-            "cues": [{"s": 0, "items": [{"a": 0, "b": 0, "e": 1, "n": 0}]},
-                     {"s": 1, "items": [{"a": 0, "b": 0, "e": 0, "n": 0}, {"a": 2, "b": 2, "e": 2, "n": 0}, {"a": 4, "b": 4, "e": 1, "n": 1}]}]}
-    out = learning.without_hidden(data, frozenset({"b"}))
-    assert [e["head"] for e in out["entries"]] == ["a", "c"] and out["entries"][1]["count"] == 1
-    assert out["cues"][0]["items"] == [] and [it["e"] for it in out["cues"][1]["items"]] == [0, 1]
-    assert [it["n"] for it in out["cues"][1]["items"]] == [0, 0] and out["cues"][1]["s"] == 1
-    assert len(data["entries"]) == 3 and out["title"] == "T"
-    assert [it["e"] for it in data["cues"][1]["items"]] == [0, 2, 1]
-
-
 def test_a_damaged_marks_file_hides_nothing_and_lists_nothing(tmp_path):
     path = tmp_path / "w.json"
     path.write_text('{"x": 5, "y": {"vote": "down"}, "z": {"head": "z", "vote": "sideways"}, '

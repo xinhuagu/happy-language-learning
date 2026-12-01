@@ -91,11 +91,6 @@ def test_annotate_lines_declined_twice_raises(monkeypatch):
     assert len(calls) == 2
 
 
-def test_hel_still_exposes_its_pipeline():
-    import hel
-    assert callable(hel.annotate_chunk) and callable(hel.assemble) and hel.locate is annotate.locate
-
-
 def test_placeholder_is_a_note_in_brackets_not_a_translation():
     for zh in ("（此行未翻译）", "（本段未翻译）", "(未翻译)", "【无法翻译】", " （此行未能翻译。） "):
         assert annotate.is_placeholder(zh), zh
