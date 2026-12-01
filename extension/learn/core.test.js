@@ -198,3 +198,22 @@ test("wordsFor: the line in ordinary case once it has one, when it is the same n
   assert.deepEqual(C.wordsFor(cue, { en: ["I", "know", "Michael."] }), ["I", "know", "Michael."]);
   assert.deepEqual(C.wordsFor(cue, { en: ["I", "know"] }), cue.words);
 });
+
+test("wordsFor: a line in capitals the server has not got to is shown in rough ordinary case", () => {
+  const cue = { words: ["I", "KNOW", "MICHAEL."] };
+  assert.deepEqual(C.wordsFor(cue, undefined, ["I", "know", "michael."]), ["I", "know", "michael."]);
+  assert.deepEqual(C.wordsFor(cue, { en: ["I", "know", "Michael."] }, ["I", "know", "michael."]), ["I", "know", "Michael."]);
+  assert.deepEqual(C.wordsFor(cue, undefined, ["I"]), cue.words);
+});
+
+test("plainCase: a file in capitals in lower case, sentences and I with a capital", () => {
+  const cues = [["LOOK,", "MAN.", "I", "TOLD", "CARL"], ["THAT", "I'M", "NOT", "GOING."], ["-WHAT?", "-IT'S", "OK!"], ["AH!"], ["I'VE", "BEEN.", "I'M", "HERE."],
+                ["( flies", "buzzing )"], ["\"HELLO,\"", "HE", "SAID."]].map(words => ({ words }));
+  assert.deepEqual(C.plainCase(cues), [
+    ["Look,", "man.", "I", "told", "carl"], ["that", "I'm", "not", "going."], ["-What?", "-It's", "OK!"], ["Ah!"], ["I've", "been.", "I'm", "here."],
+    undefined, ["\"Hello,\"", "he", "said."]]);
+});
+
+test("plainCase: nothing for a file in ordinary case, even with a shouted line", () => {
+  assert.equal(C.plainCase([["Oh", "no."], ["STOP", "IT!"], ["Fine."]].map(words => ({ words }))), null);
+});

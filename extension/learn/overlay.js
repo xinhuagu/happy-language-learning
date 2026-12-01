@@ -59,7 +59,8 @@
   // New word list. Lines keep arriving while the episode plays, so this runs with the list on screen:
   // the current entry is lit and in place again before the next frame, without the scroll animation.
   function setIndex(cues, lines, index, onEntryClick) {
-    data = { cues, lines, index, onEntryClick };
+    const rough = data && data.cues === cues ? data.rough : HELCore.plainCase(cues);   // once per title
+    data = { cues, lines, index, onEntryClick, rough };
     if (!root) return;
     parts.list.textContent = "";
     rows = index.entries.map((en, ei) => {
@@ -99,7 +100,7 @@
       parts.zh.textContent = cue ? HELCore.zhFor(cue, lines[cueIndex]) : "";
       if (cue) {
         const items = (lines[cueIndex] && lines[cueIndex].items) || [];
-        HELCore.wordsFor(cue, lines[cueIndex]).forEach((w, i) => {
+        HELCore.wordsFor(cue, lines[cueIndex], data.rough && data.rough[cueIndex]).forEach((w, i) => {
           if (i) parts.en.append(" ");
           parts.en.append(items.some(it => i >= it.a && i <= it.b) ? el("span", "hel-hl", w) : w);
         });

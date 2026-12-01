@@ -138,8 +138,42 @@
 
   // The words to show for a line: in ordinary case once the server has them so (the site's are all
   // capitals for some titles), the site's own until then. Word for word the same, so items fit both.
-  function wordsFor(cue, line) {
-    return line && Array.isArray(line.en) && line.en.length === cue.words.length ? line.en : cue.words;
+  // `rough` is the line from plainCase, shown for a line in capitals that the server has not got to yet.
+  function wordsFor(cue, line, rough) {
+    if (line && Array.isArray(line.en) && line.en.length === cue.words.length) return line.en;
+    return Array.isArray(rough) && rough.length === cue.words.length ? rough : cue.words;
+  }
+
+  // a line written all in capitals: nothing in lower case, and a word long enough to tell (as on the server)
+  function shouted(words) {
+    const text = words.join(" ");
+    return text === text.toUpperCase() && /[A-Z]{3}/.test(text);
+  }
+
+  // For a subtitle file written in capitals (more of its lines are than have a lower-case letter), each
+  // such line in lower case with a capital at the start of a sentence and for "I": what can be done at
+  // once, without knowing which words are names. By line; nothing for a line that is not in capitals,
+  // and null for a file that is not.
+  function plainCase(cues) {
+    const lower = cues.filter(c => /[a-z]/.test(c.words.join(" "))).length;
+    if (cues.filter(c => shouted(c.words)).length <= lower) return null;
+    // in such a file a short line ("AH!", "NO.") is in capitals for the same reason
+    const loud = cues.map(c => { const text = c.words.join(" "); return text === text.toUpperCase() && /[A-Z]/.test(text); });
+    let start = true;   // the next word begins a sentence
+    return cues.map((c, i) => {
+      if (!loud[i]) { start = true; return undefined; }   // a sound description: what follows starts afresh
+      const out = c.words.map(w => {
+        let v = loud[i] ? w.toLowerCase() : w;
+        if (loud[i]) {
+          v = v.replace(/(^|[^a-z'’])i(?=$|[^a-z])/g, "$1I");   // I, I'm, I'll
+          v = v.replace(/(^|[^a-z])(ok|tv)(?=$|[^a-z])/g, (m, pre, word) => pre + word.toUpperCase());
+          if (start) v = v.replace(/[A-Za-z]/, ch => ch.toUpperCase());
+        }
+        if (/[A-Za-z0-9]/.test(w)) start = /[.?!]["'”’)\]]*$/.test(w);
+        return v;
+      });
+      return loud[i] ? out : undefined;
+    });
   }
 
   function mergeLines(lines, incoming) {
@@ -203,7 +237,7 @@
   }
 
   const HELCore = { timeline, sameBreaks, noteDuration, contentTime, videoTime, sameStretch, lastAtOrBefore, cueAt, wantRange, jumpTarget,
-                    zhFor, wordsFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote, wordKey };
+                    zhFor, wordsFor, plainCase, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote, wordKey };
   globalThis.HELCore = HELCore;
   if (typeof module !== "undefined") module.exports = HELCore;
 })();
