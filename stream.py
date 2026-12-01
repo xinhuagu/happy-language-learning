@@ -12,11 +12,11 @@ from pathlib import Path
 
 import annotate
 from learning import english_cues, visible_items, write_json
-from subtitles import fallback_zh, parse_ttml
+from subtitles import fallback_zh, lag, moved, parse_ttml
 from annotate import OFFICIAL_NOTE, Declined, locate
 
 
-SITES = {"nf": "Netflix", "pv": "Prime Video"}  # site code (the folder prefix) -> name shown to Claude
+SITES = {"nf": "Netflix", "pv": "Prime Video", "yts": "YouTube"}  # site code (the folder prefix) -> name shown to Claude
 
 
 def valid_id(vid):
@@ -137,14 +137,23 @@ class Store:
             self.episodes[site, vid] = _Episode(d["title"], d["sha"], d["cues"], d["zh"], lines)
         return self.episodes[site, vid]
 
-    def open(self, site, vid, title, en_ttml, zh_ttml):
-        cues = english_cues(parse_ttml(en_ttml))
-        if not cues:
-            raise ValueError("no english")
+    def open(self, site, vid, title, en_ttml, zh_ttml, heard_ttml=None):
+        """`heard_ttml`: the site's recognised speech for the same video, when it has one. It is timed by
+        the sound, so it tells when the written subtitles are timed for another cut of the video."""
+        en = parse_ttml(en_ttml)
         try:
             zh = parse_ttml(zh_ttml) if zh_ttml else []
         except ValueError:
             zh = []  # the Chinese is only a stopgap and a reference; go on without it
+        try:
+            late = lag(en, parse_ttml(heard_ttml)) if heard_ttml else 0.0
+        except ValueError:
+            late = 0.0
+        if late:  # the Chinese of an upload is timed like its English
+            en, zh = moved(en, late), moved(zh, late)
+        cues = english_cues(en)
+        if not cues:
+            raise ValueError("no english")
         sha = hashlib.sha1(en_ttml.encode()).hexdigest()
         with self.lock:
             ep = self._load(site, vid)

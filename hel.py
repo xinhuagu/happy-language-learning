@@ -687,7 +687,7 @@ def job_worker():
 STREAM = None  # stream.Store while the server runs
 MARKS = None  # learning.Marks while the server runs
 EXTENSION_ORIGIN = "chrome-extension://ejplffnkhjbhhckfgadbaknkpdapknmp"  # fixed by "key" in extension/manifest.json
-MAX_STREAM_BODY = 8 * 2**20  # two subtitle files of a long film come to well under 1 MB
+MAX_STREAM_BODY = 8 * 2**20  # the subtitle files of a long film come to well under 1 MB
 
 MIME = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm"}
 
@@ -781,10 +781,10 @@ class Handler(BaseHTTPRequestHandler):
             if site not in stream.SITES or not stream.valid_id(vid):
                 raise ValueError("site or id")  # the id names a folder
             if self.path == "/api/stream/open":
-                title, en, zh = body.get("title") or "", body["en"], body.get("zh")
-                if not isinstance(title, str) or not isinstance(en, str) or not (zh is None or isinstance(zh, str)):
+                title, en, zh, heard = body.get("title") or "", body["en"], body.get("zh"), body.get("heard")
+                if not isinstance(title, str) or not isinstance(en, str) or not all(x is None or isinstance(x, str) for x in (zh, heard)):
                     raise ValueError("types")
-                reply = dict(STREAM.open(site, vid, title, en, zh), votes=MARKS.votes())
+                reply = dict(STREAM.open(site, vid, title, en, zh, heard), votes=MARKS.votes())
             else:
                 span = [body[k] for k in ("start", "end", "since")]
                 if any(type(n) is not int for n in span):

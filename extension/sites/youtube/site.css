@@ -1,0 +1,2 @@
+/* YouTube's own subtitles give way while the overlay is up */
+html.hel-on #movie_player .ytp-caption-window-container { display: none !important; }

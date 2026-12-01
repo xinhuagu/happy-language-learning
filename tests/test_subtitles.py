@@ -95,3 +95,35 @@ def test_rows_without_a_place_stay_in_the_order_of_the_file():
     xml = ('<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="2s" region="gone">one</p>'
            '<p begin="1s" end="2s">two</p></div></body></tt>')
     assert subtitles.parse_ttml(xml) == [{"s": 1.0, "e": 2.0, "text": "one two"}]
+
+
+# a made-up talk: 120 different words, two a second
+TALK = [f"w{i}" for i in range(120)]
+
+
+def spoken(late=0.0, per=4):
+    """The talk as lines of `per` words, each starting when its first word is said, `late` seconds late."""
+    return [{"s": i * 0.5 + late, "e": (i + per) * 0.5 + late, "text": " ".join(TALK[i:i + per])} for i in range(0, len(TALK), per)]
+
+
+def test_lag_is_how_late_the_written_lines_come_after_the_speech():
+    # written lines cut differently from the recognised speech (5 words against 4, with punctuation), 6.5 s late
+    written = [dict(c, text=c["text"].title() + ",") for c in spoken(6.5, per=5)]
+    assert abs(subtitles.lag(written, spoken()) - 6.5) < 0.3
+    assert abs(subtitles.lag(spoken(-3.0, per=6), spoken()) + 3.0) < 0.3
+
+
+def test_lag_is_nothing_when_small_or_not_to_be_told():
+    assert subtitles.lag(spoken(0.2, per=5), spoken()) == 0.0
+    other = [{"s": i * 2.0, "e": i * 2.0 + 2, "text": f"x{i} y{i} z{i} q{i}"} for i in range(30)]
+    assert subtitles.lag(other, spoken()) == 0.0       # other words altogether
+    assert subtitles.lag(spoken(6.5)[:3], spoken()) == 0.0   # three lines say too little
+    assert subtitles.lag([], spoken()) == 0.0 and subtitles.lag(spoken(6.5), []) == 0.0
+    # lines late by different amounts: no one answer
+    drift = [dict(c, s=c["s"] + i * 0.4, e=c["e"] + i * 0.4) for i, c in enumerate(spoken(per=5))]
+    assert subtitles.lag(drift, spoken()) == 0.0
+
+
+def test_moved_takes_the_lag_out_of_every_line():
+    assert subtitles.moved([{"s": 7.0, "e": 10.0, "text": "a"}, {"s": 1.0, "e": 2.5, "text": "b"}], 2.0) == [
+        {"s": 5.0, "e": 8.0, "text": "a"}, {"s": 0.0, "e": 0.5, "text": "b"}]

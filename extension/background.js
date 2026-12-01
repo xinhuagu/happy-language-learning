@@ -133,6 +133,9 @@ const SITES = [
   { watch: url => url.startsWith("https://www.netflix.com/watch/"), on: url => url.startsWith("https://www.netflix.com/") },
   // the content scripts run only on these video paths, so only tabs there may call the server
   { watch: url => AMAZON_VIDEO.test(url), on: url => AMAZON_VIDEO.test(url) },
+  // on YouTube the button keeps adding the video to the library (the H key switches the overlay), so no
+  // page of it counts as a watch page here
+  { watch: () => false, on: url => url.startsWith("https://www.youtube.com/") },
 ];
 const onSite = url => SITES.some(s => s.on(url ?? ""));
 const STREAM_API = ["/api/stream/open", "/api/stream/sync", "/api/words/vote"];

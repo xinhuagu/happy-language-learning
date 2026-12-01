@@ -408,3 +408,18 @@ def test_one_shouted_line_does_not_make_a_file_in_capitals(tmp_path):
     st.sync("nf", "1", 0, 3, 0)
     drain(jobs)
     assert asked == [""]
+
+
+def test_written_lines_that_come_late_are_put_where_the_speech_is(tmp_path):
+    # some uploads carry subtitles timed for another cut of the video: the recognised speech of the same
+    # video, which is timed by its sound, says by how much
+    words = [f"w{i}" for i in range(120)]
+    def lines(late, per):
+        ps = "".join(f'<p begin="{i * 0.5 + late:.2f}s" end="{(i + per) * 0.5 + late:.2f}s">{" ".join(words[i:i + per])}</p>'
+                     for i in range(0, len(words), per))
+        return f'<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div>{ps}</div></body></tt>'
+    zh = '<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="zh"><body><div><p begin="6.5s" end="9s">中</p></div></body></tt>'
+    st, _, _ = make(tmp_path)
+    r = st.open("yts", "v", "T", lines(6.5, 5), zh, lines(0, 4))
+    assert abs(r["cues"][0]["s"]) < 0.3 and abs(r["cues"][1]["s"] - 2.5) < 0.3 and r["cues"][0]["nz"] == "中"
+    assert st.open("yts", "w", "T", lines(6.5, 5), zh)["cues"][0]["s"] == 6.5   # nothing to go by: as written

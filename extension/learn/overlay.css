@@ -6,6 +6,7 @@
   --en: "Noto Serif", "Source Serif 4", Georgia, "Times New Roman", serif;
   --zh: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
   position: absolute; inset: 0; z-index: 10; overflow: hidden;
+  container-type: size;                 /* sizes below are in parts of the player (cqw, cqh), which need not be the window */
   pointer-events: none;                  /* clicks go through to the site, except on word list entries */
   color: #f3efe8; font-family: var(--en); text-align: left;
 }
@@ -14,38 +15,38 @@
 /* 16% from the bottom: above the site's control bar when it shows */
 #hel-subs { position: absolute; left: 0; right: 0; bottom: 16%; padding: 0 6%; text-align: center;
             text-shadow: 0 2px 10px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.9); }
-#hel-root.hel-panel-on #hel-subs { right: 22vw; }
-#hel-en { font-size: clamp(22px, 3.3vw, 56px); font-weight: 600; line-height: 1.28; text-wrap: balance; }
+#hel-root.hel-panel-on #hel-subs { right: 22cqw; }
+#hel-en { font-size: clamp(22px, 3.3cqw, 56px); font-weight: 600; line-height: 1.28; text-wrap: balance; }
 #hel-en .hel-hl { color: var(--accent); }
-/* Larger and bolder than on the player page (1.55vw, regular, cream there), and in the bright yellow
+/* Larger and bolder than on the player page (1.55cqw, regular, cream there), and in the bright yellow
    long used for subtitles: the viewer asked for the Chinese to stand out on the site (light aqua was
    tried and turned down). */
-#hel-zh { margin-top: .5em; font-family: var(--zh); font-size: clamp(20px, 2.4vw, 42px); font-weight: 700; color: #ffd75e; letter-spacing: .04em; }
+#hel-zh { margin-top: .5em; font-family: var(--zh); font-size: clamp(20px, 2.4cqw, 42px); font-weight: 700; color: #ffd75e; letter-spacing: .04em; }
 #hel-root.hel-nozh #hel-zh { display: none; }
 
 /* the shade runs the full height; the list itself stops above the control bar */
-#hel-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 31vw; padding: 3.2vh 1.6vw 16vh 6vw;
+#hel-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 31cqw; padding: 3.2cqh 1.6cqw 16cqh 6cqw;
              background: linear-gradient(to right, transparent, rgba(0,0,0,.72) 38%, rgba(0,0,0,.86));
              display: none; flex-direction: column; }
 #hel-root.hel-panel-on #hel-panel { display: flex; }
 #hel-phead { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--zh);
-             font-size: clamp(14px, 1.35vw, 34px); padding-bottom: 1vh; }
+             font-size: clamp(14px, 1.35cqw, 34px); padding-bottom: 1cqh; }
 #hel-count { color: var(--accent); font-family: var(--en); }
-#hel-note { font-family: var(--zh); font-size: clamp(12px, 1.05vw, 24px); color: #b9b3a6; padding-bottom: 1vh; }
+#hel-note { font-family: var(--zh); font-size: clamp(12px, 1.05cqw, 24px); color: #b9b3a6; padding-bottom: 1cqh; }
 #hel-note:empty { display: none; }
 #hel-scroll { position: relative; flex: 1; overflow: hidden;
               -webkit-mask-image: linear-gradient(to bottom, transparent, #000 5%, #000 80%, transparent);
                       mask-image: linear-gradient(to bottom, transparent, #000 5%, #000 80%, transparent); }
-#hel-list { position: absolute; left: 0; right: 0; top: 0; padding-top: 3vh; transition: transform .45s ease; }
-.hel-entry { padding: .7vw .9vw; border-radius: 6px; cursor: pointer; opacity: .42; transition: opacity .3s, background .3s;
+#hel-list { position: absolute; left: 0; right: 0; top: 0; padding-top: 3cqh; transition: transform .45s ease; }
+.hel-entry { padding: .7cqw .9cqw; border-radius: 6px; cursor: pointer; opacity: .42; transition: opacity .3s, background .3s;
              pointer-events: auto; }
 .hel-entry:hover { opacity: .8; }
 .hel-entry.hel-cur { opacity: 1; background: rgba(255,255,255,.13); }
 .hel-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.hel-head { flex: 1; font-size: clamp(16px, 1.7vw, 44px); font-weight: 600; overflow-wrap: anywhere; }
+.hel-head { flex: 1; font-size: clamp(16px, 1.7cqw, 44px); font-weight: 600; overflow-wrap: anywhere; }
 /* the viewer's marks on a word: outlines until clicked, so they ask for nothing */
-.hel-votes { display: flex; gap: .5vw; }
-.hel-vote { width: clamp(15px, 1.3vw, 30px); height: clamp(15px, 1.3vw, 30px); padding: 0; border: 0; background: none;
+.hel-votes { display: flex; gap: .5cqw; }
+.hel-vote { width: clamp(15px, 1.3cqw, 30px); height: clamp(15px, 1.3cqw, 30px); padding: 0; border: 0; background: none;
             color: #cfc8ba; opacity: .6; cursor: pointer; }
 .hel-vote:hover { opacity: 1; }
 .hel-vote svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -55,16 +56,16 @@
 .hel-vote.hel-set path { fill: currentColor; }
 .hel-vote-up.hel-set { color: var(--accent); }
 .hel-entry.hel-cur .hel-head { color: var(--accent); }
-.hel-ipa { display: none; margin-top: .3vw; font-size: clamp(12px, 1.15vw, 28px); color: #d8d2c6; }
+.hel-ipa { display: none; margin-top: .3cqw; font-size: clamp(12px, 1.15cqw, 28px); color: #d8d2c6; }
 .hel-entry.hel-cur .hel-ipa { display: block; }
 /* bottom line of an entry: the meaning on the left, the viewer's marks in the corner on the right */
-.hel-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: .3vw; }
-.hel-mean { flex: 1; font-family: var(--zh); font-size: clamp(12px, 1.15vw, 28px); color: #b9b3a6; }
+.hel-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: .3cqw; }
+.hel-mean { flex: 1; font-family: var(--zh); font-size: clamp(12px, 1.15cqw, 28px); color: #b9b3a6; }
 .hel-entry.hel-cur .hel-mean { color: var(--accent); }
-.hel-dots { display: flex; align-items: center; align-self: center; gap: .4vw; }
-.hel-dots b { font: 600 clamp(10px, .9vw, 20px)/1 var(--en); color: #cfc8ba; }
+.hel-dots { display: flex; align-items: center; align-self: center; gap: .4cqw; }
+.hel-dots b { font: 600 clamp(10px, .9cqw, 20px)/1 var(--en); color: #cfc8ba; }
 .hel-entry.hel-cur .hel-dots b { color: var(--accent); }
-.hel-dots i { width: clamp(6px, .5vw, 12px); height: clamp(6px, .5vw, 12px); border-radius: 50%; background: rgba(255,255,255,.22); }
+.hel-dots i { width: clamp(6px, .5cqw, 12px); height: clamp(6px, .5cqw, 12px); border-radius: 50%; background: rgba(255,255,255,.22); }
 .hel-dots i.hel-f { background: #cfc8ba; }
 .hel-entry.hel-cur .hel-dots i.hel-f { background: var(--accent); }
 

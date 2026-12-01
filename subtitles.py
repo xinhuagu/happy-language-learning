@@ -94,3 +94,45 @@ def fallback_zh(en, zh):
                 best, text = overlap, z["text"]
         out.append(text)
     return out
+
+
+def _said(text):
+    """The words of a line as they compare: lower case, letters and digits only."""
+    return [w for w in (re.sub(r"[^a-z0-9]", "", t.lower()) for t in text.split()) if w]
+
+
+def lag(written, heard):
+    """How many seconds the written lines come after the speech (negative: before it), or 0.0 when they
+    are less than half a second apart or it cannot be told. `heard` is the recognised speech of the same
+    video, which is timed by its sound. Some uploads carry subtitles timed for another cut of the video
+    (one with a few seconds of opening titles, say), and every line is off by the same amount.
+
+    A written line is placed by its first three words where they are said exactly once; the answer is
+    the middle one of all those differences, taken only when enough lines agree."""
+    heard = sorted(heard, key=lambda h: h["s"])
+    said = []  # (word, when): the words of a recognised line spread from its start to the next one's
+    for i, h in enumerate(heard):
+        words = _said(h["text"])
+        end = min(h["e"], heard[i + 1]["s"]) if i + 1 < len(heard) else h["e"]
+        end = end if end > h["s"] else h["e"]
+        said += [(w, h["s"] + (end - h["s"]) * k / len(words)) for k, w in enumerate(words)]
+    when = {}
+    for k in range(len(said) - 2):
+        three = tuple(w for w, _ in said[k:k + 3])
+        when[three] = None if three in when else said[k][1]   # said more than once: no telling which
+    opening = [(c["s"], tuple(_said(c["text"])[:3])) for c in written]
+    count = {}
+    for _, three in opening:
+        count[three] = count.get(three, 0) + 1
+    apart = sorted(s - when[three] for s, three in opening
+                   if len(three) == 3 and count[three] == 1 and when.get(three) is not None)
+    n = len(apart)
+    if n < max(8, len(written) // 10) or apart[3 * n // 4] - apart[n // 4] > 1.5:
+        return 0.0
+    middle = apart[n // 2]
+    return round(middle, 2) if abs(middle) >= 0.5 else 0.0
+
+
+def moved(cues, seconds):
+    """The lines `seconds` earlier (none before the start of the video)."""
+    return [dict(c, s=round(max(0.0, c["s"] - seconds), 2), e=round(max(0.0, c["e"] - seconds), 2)) for c in cues]
