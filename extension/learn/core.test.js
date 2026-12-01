@@ -190,3 +190,11 @@ test("sameBreaks: remembered interruptions hold only for the list of breaks they
   assert.equal(C.sameBreaks(null, [10]), false);
   for (const j of [undefined, "x", 5, {}]) assert.equal(C.sameBreaks(j, [10]), false);
 });
+
+test("wordsFor: the line in ordinary case once it has one, when it is the same number of words", () => {
+  const cue = { words: ["I", "KNOW", "MICHAEL."] };
+  assert.deepEqual(C.wordsFor(cue, undefined), cue.words);
+  assert.deepEqual(C.wordsFor(cue, { items: [] }), cue.words);
+  assert.deepEqual(C.wordsFor(cue, { en: ["I", "know", "Michael."] }), ["I", "know", "Michael."]);
+  assert.deepEqual(C.wordsFor(cue, { en: ["I", "know"] }), cue.words);
+});

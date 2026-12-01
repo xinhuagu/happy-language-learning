@@ -99,7 +99,7 @@
       parts.zh.textContent = cue ? HELCore.zhFor(cue, lines[cueIndex]) : "";
       if (cue) {
         const items = (lines[cueIndex] && lines[cueIndex].items) || [];
-        cue.words.forEach((w, i) => {
+        HELCore.wordsFor(cue, lines[cueIndex]).forEach((w, i) => {
           if (i) parts.en.append(" ");
           parts.en.append(items.some(it => i >= it.a && i <= it.b) ? el("span", "hel-hl", w) : w);
         });

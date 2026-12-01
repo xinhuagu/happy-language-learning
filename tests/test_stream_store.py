@@ -329,3 +329,82 @@ def test_lines_kept_from_an_older_reading_of_the_same_file_are_read_again(tmp_pa
     r = make(tmp_path)[0].open("nf", "123", "T", ttml(5), None)
     assert r["cues"] == fresh and r["lines"] == [] and r["seq"] == 0
     assert not (tmp_path / "nf-123" / "lines.json").exists()
+
+
+def caps_ttml(lines):
+    ps = "".join(f'<p begin="{i * 2}0000000t" end="{i * 2 + 1}0000000t">{t}</p>' for i, t in enumerate(lines))
+    return f'<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div>{ps}</div></body></tt>'
+
+
+CAPS = ["- WHAT? NO. YEAH, RIGHT.", "MICHAEL WENT TO SCRANTON.", "OH, I DO."]
+
+
+def test_lines_in_capitals_come_back_in_ordinary_case(tmp_path):
+    # television captions of old are all capitals: Claude is asked for the line in ordinary case, and it
+    # is kept only when nothing but the case differs (the word numbers of the items must still fit)
+    asked = []
+
+    def fn(cues, start, count, reference):
+        asked.append(reference)
+        en = {0: "- What? No. Yeah, right.", 1: "Michael went to Scranton, Pennsylvania.", 2: "Oh, I do."}
+        return {i: {"i": i, "zh": f"译{i}", "items": [], "en": en[i]} for i in range(start, start + count)}
+
+    st, _, jobs = make(tmp_path, fn)
+    st.open("nf", "1", "T", caps_ttml(CAPS), None)
+    st.sync("nf", "1", 0, 3, 0)
+    drain(jobs)
+    assert "大写" in asked[0]
+    lines = st.sync("nf", "1", 0, 3, 0)["lines"]
+    assert lines[0]["en"] == ["-", "What?", "No.", "Yeah,", "right."]
+    assert "en" not in lines[1]   # words were added: not the same line
+    assert lines[2]["en"] == ["Oh,", "I", "do."]
+
+
+def test_ordinary_lines_are_not_asked_for_their_case(tmp_path):
+    asked = []
+    st, _, jobs = make(tmp_path, lambda cues, start, count, reference: asked.append(reference) or {})
+    st.open("nf", "1", "T", caps_ttml(["OK.", "I say bring it on.", "What?"]), None)
+    st.sync("nf", "1", 0, 3, 0)
+    drain(jobs)
+    assert asked == [""]
+
+
+def test_capital_lines_done_before_their_case_was_asked_for_are_asked_again(tmp_path):
+    st, _, jobs = make(tmp_path)   # the stand-in Claude gives no "en", as replies did before
+    st.open("nf", "1", "T", caps_ttml(CAPS + ["Fine."]), None)
+    st.sync("nf", "1", 0, 4, 0)
+    drain(jobs)
+    again = make(tmp_path)[0].open("nf", "1", "T", caps_ttml(CAPS + ["Fine."]), None)
+    assert [r["i"] for r in again["lines"]] == [2, 3]   # "OH, I DO." has no word that says it is capitals
+
+
+def test_capital_lines_among_sound_descriptions_are_asked_too_and_once_more_when_they_come_back_as_they_went(tmp_path):
+    lines = ["( flies buzzing )", "( shuffling footsteps )", "( panting )", "LITTLE GIRL?", "I'M A POLICEMAN.",
+             "DON'T BE AFRAID, OKAY?", "LOOK, MAN."]
+    good = {3: "Little girl?", 4: "I'm a policeman.", 5: "Don't be afraid, okay?", 6: "Look, man."}
+    asked = []
+
+    def fn(cues, start, count, reference):
+        asked.append(reference)
+        first = sum("大写" in a for a in asked) == 1   # the first reply to that repeats the capitals
+        return {i: {"i": i, "zh": "译", "items": [], "en": " ".join(cues[i]["words"]) if first else good.get(i, "")}
+                for i in range(start, start + count)}
+
+    st, _, jobs = make(tmp_path, fn)
+    st.open("nf", "1", "T", caps_ttml(lines), None)
+    st.sync("nf", "1", 0, 3, 0)   # nothing in capitals among these three: not asked
+    drain(jobs)
+    st.sync("nf", "1", 3, 7, 0)
+    drain(jobs)
+    assert "大写" not in asked[0] and len(asked) == 3 and "大写" in asked[1] and "大写" in asked[2]
+    got = {r["i"]: r.get("en") for r in st.sync("nf", "1", 0, 7, 0)["lines"]}
+    assert got[4] == ["I'm", "a", "policeman."] and got[0] is None
+
+
+def test_one_shouted_line_does_not_make_a_file_in_capitals(tmp_path):
+    asked = []
+    st, _, jobs = make(tmp_path, lambda cues, start, count, reference: asked.append(reference) or {})
+    st.open("nf", "1", "T", caps_ttml(["STOP RIGHT THERE!", "I say bring it on.", "What?"]), None)
+    st.sync("nf", "1", 0, 3, 0)
+    drain(jobs)
+    assert asked == [""]

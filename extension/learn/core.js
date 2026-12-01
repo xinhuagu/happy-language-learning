@@ -136,6 +136,12 @@
     return line && line.zh ? line.zh : cue.nz;
   }
 
+  // The words to show for a line: in ordinary case once the server has them so (the site's are all
+  // capitals for some titles), the site's own until then. Word for word the same, so items fit both.
+  function wordsFor(cue, line) {
+    return line && Array.isArray(line.en) && line.en.length === cue.words.length ? line.en : cue.words;
+  }
+
   function mergeLines(lines, incoming) {
     for (const rec of incoming || []) lines[rec.i] = rec;
     return !!(incoming && incoming.length);
@@ -197,7 +203,7 @@
   }
 
   const HELCore = { timeline, sameBreaks, noteDuration, contentTime, videoTime, sameStretch, lastAtOrBefore, cueAt, wantRange, jumpTarget,
-                    zhFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote, wordKey };
+                    zhFor, wordsFor, mergeLines, buildIndex, nextOccurrence, handlesKey, toggleVote, wordKey };
   globalThis.HELCore = HELCore;
   if (typeof module !== "undefined") module.exports = HELCore;
 })();

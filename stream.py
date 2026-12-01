@@ -39,6 +39,27 @@ ZH_REFERENCE = """
 请用它确定人名和专有名词的译法、称谓、语气和语境。译文仍然要逐行对应上面的英文行，不要照搬参考译文的断句。
 """
 
+CAPITALS = """
+这部片子的字幕是全大写字母写的（老式电视字幕的写法）。请在每一个全大写的行的输出里加一个字段 "en"：把该行改成正常
+大小写后的整行英文（句子开头、人名、地名、专有名词和 I 大写，其余小写；一句话被拆成多行时，接着上一行说下去的行开头
+不大写）。例如 "LOOK, MAN. I TOLD CARL" 的 "en" 是 "Look, man. I told Carl"。不要把大写原样抄回来。
+只改大小写：词、标点和词的顺序必须与原行完全一致，不要增删任何内容。
+"""
+
+
+def shouted(words):
+    """Whether a line is written all in capitals: nothing in lower case, and a word long enough to tell
+    (I, OK and TV are capitals in any line)."""
+    text = " ".join(words)
+    return text == text.upper() and re.search(r"[A-Z]{3}", text) is not None
+
+
+def in_capitals(cues):
+    """Whether a subtitle file is one written in capitals: more of its lines are than have a lower-case
+    letter (sound descriptions can be in lower case in such a file; one shouted line does not make one)."""
+    lower = sum(1 for c in cues if re.search(r"[a-z]", " ".join(c["words"])))
+    return sum(1 for c in cues if shouted(c["words"])) > lower
+
 
 class _Episode:
     def __init__(self, title, sha, cues, zh, lines=None):
@@ -49,6 +70,7 @@ class _Episode:
         self.busy = set()   # lines in a request that is running
         self.want = None    # (start, end) the page asked for last
         self.touched = 0
+        self.capitals = in_capitals(cues)
         for i in sorted(lines or {}):
             self.finish(lines[i])
 
@@ -108,6 +130,10 @@ class Store:
                 lines = {}
             # lines saved with a note like "（此行未翻译）" in place of a translation are asked again
             lines = {i: r for i, r in lines.items() if not annotate.is_placeholder(r.get("zh"))}
+            # so are lines in capitals done before their ordinary case was asked for
+            if in_capitals(d["cues"]):
+                lines = {i: r for i, r in lines.items()
+                         if "en" in r or not (0 <= i < len(d["cues"]) and shouted(d["cues"][i]["words"]))}
             self.episodes[site, vid] = _Episode(d["title"], d["sha"], d["cues"], d["zh"], lines)
         return self.episodes[site, vid]
 
@@ -181,10 +207,15 @@ class Store:
         return ZH_REFERENCE.format(name=SITES[site], ref=said) if said else ""
 
     def _work(self, site, ep, start, count):
+        loud = [i for i in range(start, start + count) if ep.capitals and shouted(ep.cues[i]["words"])]
+        reference = self._reference(site, ep, start, count) + (CAPITALS if loud else "")
         try:
-            got = self.annotate(ep.cues, start, count, ep.title, self.model,
-                                reference=self._reference(site, ep, start, count), note=OFFICIAL_NOTE,
-                                level=self.level())
+            # Now and then the capitals come back as they went: asked once more when that is most of them.
+            for _ in range(2):
+                got = self.annotate(ep.cues, start, count, ep.title, self.model, reference=reference,
+                                    note=OFFICIAL_NOTE, level=self.level())
+                if 2 * sum("en" in self._record(ep.cues[i], i, got.get(i) or {}) for i in loud) >= len(loud):
+                    break
             ok = True
         except Declined:
             # Claude would not work on this passage. That is its answer: the lines stay without
@@ -219,4 +250,10 @@ class Store:
             if span and head:
                 items.append({"a": span[0], "b": span[1], "head": head, "pos": str(it.get("pos") or ""),
                               "ipa": str(it.get("ipa") or ""), "zh": str(it.get("zh") or "")})
-        return {"i": i, "zh": str(ann.get("zh") or ""), "items": sorted(items, key=lambda x: x["a"])}
+        record = {"i": i, "zh": str(ann.get("zh") or ""), "items": sorted(items, key=lambda x: x["a"])}
+        # the line in ordinary case, for one that came in capitals: taken only when nothing but the case
+        # differs, so the word numbers of the items fit it too
+        en = str(ann.get("en") or "").split()
+        if en != cue["words"] and [w.lower() for w in en] == [w.lower() for w in cue["words"]]:
+            record["en"] = en
+        return record
