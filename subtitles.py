@@ -39,7 +39,8 @@ def parse_ttml(xml):
     if _local(root.tag) != "tt":
         raise ValueError("not a subtitle file")
     rate = next((float(v) for k, v in root.attrib.items() if _local(k) == "tickRate"), 10_000_000.0)
-    cues = []
+    regions = {_attr(r, "id"): r for r in root.iter() if _local(r.tag) == "region"}
+    rows = {}  # (begin, end) -> the rows on screen for exactly that time: [(height, text)], in file order
     for p in root.iter():
         if _local(p.tag) != "p":
             continue
@@ -49,8 +50,32 @@ def parse_ttml(xml):
             continue
         text = " ".join(_text(p).split())
         if text:
-            cues.append({"s": round(s, 2), "e": round(e, 2), "text": text})
+            rows.setdefault((round(s, 2), round(e, 2)), []).append((_height(p, regions), text))
+    cues = []
+    for (s, e), group in rows.items():
+        # Captions made for television have every row as a <p> of its own, placed by a region, and the
+        # rows of one caption are in no particular order in the file: they are one line, read from the top.
+        if all(h is not None for h, _ in group):
+            group.sort(key=lambda row: row[0])
+        cues.append({"s": s, "e": e, "text": " ".join(t for _, t in group)})
     return sorted(cues, key=lambda c: c["s"])
+
+
+def _attr(el, name):
+    return next((v for k, v in el.attrib.items() if _local(k) == name), None)
+
+
+def _height(p, regions):
+    """How far down the screen the text of a <p> is, for putting rows in order; None when the file does not say."""
+    region = regions.get(p.attrib.get("region"))
+    get = lambda name: _attr(p, name) or (_attr(region, name) if region is not None else None)
+    try:
+        y = float(re.findall(r"-?[\d.]+", get("origin"))[1])
+        if get("displayAlign") == "after":  # the text sits at the bottom of its box
+            y += float(re.findall(r"-?[\d.]+", get("extent"))[1])
+        return y
+    except (TypeError, IndexError, ValueError):
+        return None
 
 
 def fallback_zh(en, zh):

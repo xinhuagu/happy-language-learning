@@ -122,8 +122,10 @@ class Store:
         sha = hashlib.sha1(en_ttml.encode()).hexdigest()
         with self.lock:
             ep = self._load(site, vid)
-            if not ep or ep.sha != sha:
-                # first time, or the site changed the English subtitles: line numbers would no longer match
+            read = lambda cs: [(c["s"], c["e"], c["words"]) for c in cs]
+            if not ep or ep.sha != sha or read(ep.cues) != read(cues):
+                # first time, or the site changed the English subtitles, or the file is read differently now
+                # than when the folder was written: line numbers would no longer match
                 for c, nz in zip(cues, fallback_zh(cues, zh)):
                     c["nz"] = nz
                 ep = self.episodes[site, vid] = _Episode(title, sha, cues, zh)

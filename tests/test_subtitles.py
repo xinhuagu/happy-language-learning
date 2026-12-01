@@ -61,3 +61,37 @@ def test_prime_chinese_line_and_its_fallback_pairing():
     assert zh == [{"s": 73.11, "e": 76.79, "text": "我们公司的总裁泰瑞尔先生 已经放话批准了"}]
     en = subtitles.parse_ttml(PRIME)
     assert subtitles.fallback_zh(en, zh) == ["", "我们公司的总裁泰瑞尔先生 已经放话批准了"]
+
+
+# Captions made for television come with every row on screen as a <p> of its own, placed by a region;
+# the rows of one caption share its times and are not in reading order in the file.
+ROWS = '''<?xml version="1.0" encoding="utf-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling"
+    xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:tickRate="10000000" xml:lang="en">
+<head><layout>
+<region xml:id="low" tts:origin="20.00% 84.67%" tts:extent="60.00% 5.33%"/>
+<region xml:id="high" tts:origin="30.00% 79.33%" tts:extent="40.00% 5.33%"/>
+<region xml:id="top" tts:displayAlign="after" tts:origin="10.00% 10.00%" tts:extent="80.00% 60.00%"/>
+</layout></head><body><div>
+<p begin="10000000t" end="30000000t" region="low">to the master for guidance?</p>
+<p begin="10000000t" end="30000000t" region="high">So you've come</p>
+<p begin="40000000t" end="50000000t" region="high">Yes, hello.</p>
+<p begin="60000000t" end="70000000t" tts:origin="10% 85%">third</p>
+<p begin="60000000t" end="70000000t" region="top">first</p>
+<p begin="60000000t" end="70000000t" region="high">second</p>
+<p begin="60000000t" end="80000000t" region="high">longer</p>
+</div></body></tt>'''
+
+
+def test_rows_of_one_caption_are_one_line_read_from_the_top():
+    assert subtitles.parse_ttml(ROWS) == [
+        {"s": 1.0, "e": 3.0, "text": "So you've come to the master for guidance?"},
+        {"s": 4.0, "e": 5.0, "text": "Yes, hello."},
+        {"s": 6.0, "e": 7.0, "text": "first second third"},
+        {"s": 6.0, "e": 8.0, "text": "longer"}]   # other times: a caption of its own
+
+
+def test_rows_without_a_place_stay_in_the_order_of_the_file():
+    xml = ('<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="2s" region="gone">one</p>'
+           '<p begin="1s" end="2s">two</p></div></body></tt>')
+    assert subtitles.parse_ttml(xml) == [{"s": 1.0, "e": 2.0, "text": "one two"}]

@@ -313,3 +313,19 @@ def test_stream_passes_the_level_of_the_moment(tmp_path):
     st.sync("nf", "123", 20, 23, 0)
     drain(jobs)
     assert seen == ["one", "two"]
+
+
+def test_lines_kept_from_an_older_reading_of_the_same_file_are_read_again(tmp_path):
+    # the same English file, but the folder holds what an earlier version made of it (a caption's rows
+    # as lines of their own): the line numbers no longer fit, so it starts over
+    st, _, jobs = make(tmp_path)
+    fresh = st.open("nf", "123", "T", ttml(5), None)["cues"]
+    st.sync("nf", "123", 0, 5, 0)
+    drain(jobs)
+    path = tmp_path / "nf-123" / "cues.json"
+    d = json.loads(path.read_text("utf-8"))
+    d["cues"].insert(1, dict(d["cues"][0], words=["old", "row"], wt=[0.0, 0.5]))
+    path.write_text(json.dumps(d), "utf-8")
+    r = make(tmp_path)[0].open("nf", "123", "T", ttml(5), None)
+    assert r["cues"] == fresh and r["lines"] == [] and r["seq"] == 0
+    assert not (tmp_path / "nf-123" / "lines.json").exists()
