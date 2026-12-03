@@ -28,6 +28,8 @@ PROMPT = """视频：《{title}》。下面是按时间顺序的英文字幕行�
 
 每个 item 的字段：
 - text：该行中的原文片段，必须与行内文字逐字一致（连续的词，保持原有词形）
+  词组跨到下一行时（如这一行以 not too 结尾、下一行以 shabby 开头）不要漏掉：两行各写一个 item，text 是各自行内的那一部分（not too / shabby），
+  其余字段两行相同，head 是完整的词组（not too shabby）
 - head：词典原形（动词原形、名词单数；词组用通用形式，如 "in one's possession"）
 - pos：n. / v. / adj. / adv. / phr. v. / idiom / phr. 等
 - ipa：head 的美式音标，如 /ˈprɑːsɪkjuːt/
@@ -137,4 +139,17 @@ def locate(words, text):
     for p in range(len(idx) - len(target) + 1):
         if target and [n for _, n in idx[p:p + len(target)]] == target:
             return idx[p][0], idx[p + len(target) - 1][0]
+    return None
+
+
+def locate_across(first, second, text):
+    """Find `text` as a run of words that begins in the line `first` and ends in the next line, `second`;
+    return (its first index in `first`, its last index in `second`) or None."""
+    target = [n for n in map(norm, text.split()) if n]
+    head = [i for i, n in enumerate(map(norm, first)) if n]
+    tail = [i for i, n in enumerate(map(norm, second)) if n]
+    said = [norm(first[i]) for i in head] + [norm(second[i]) for i in tail]
+    for p in range(max(0, len(head) - len(target) + 1), len(head)):
+        if said[p:p + len(target)] == target:
+            return head[p], tail[p + len(target) - 1 - len(head)]
     return None

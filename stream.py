@@ -11,9 +11,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import annotate
-from learning import english_cues, visible_items, write_json
+from learning import english_cues, key, visible_items, write_json
 from subtitles import fallback_zh, lag, moved, parse_ttml
-from annotate import ASR_NOTE, OFFICIAL_NOTE, Declined, locate
+from annotate import ASR_NOTE, OFFICIAL_NOTE, Declined, locate, locate_across
 
 
 SITES = {"nf": "Netflix", "pv": "Prime Video", "yts": "YouTube"}  # site code (the folder prefix) -> name shown to Claude
@@ -262,8 +262,10 @@ class Store:
             ep.busy.difference_update(range(start, start + count))
             vid = next((v for (_, v), e in self.episodes.items() if e is ep), None)  # None: reset while this ran
             if ok and vid:
-                for i in range(start, start + count):
-                    ep.finish(self._record(ep.cues[i], i, got.get(i) or {}, ep.bare))
+                records = {i: self._record(ep.cues[i], i, got.get(i) or {}, ep.bare) for i in range(start, start + count)}
+                self._spill(ep.cues, got, records)
+                for i in sorted(records):
+                    ep.finish(records[i])
                 write_json(self._folder(site, vid) / "lines.json", {str(i): r for i, r in ep.lines.items()})
             if ok:
                 self.failures = 0
@@ -273,6 +275,37 @@ class Store:
             jobs = self._pick()
         for job in jobs:
             self.run(job)
+
+    @staticmethod
+    def _spill(cues, got, records):
+        """A phrase said over the end of a line ("not too" / "shabby") is marked in both lines: its
+        beginning as the phrase, the rest in the next line as its continuation (`cont`), which the word
+        list does not count again. Claude is asked for an item in each line with the same head; the
+        second of such a pair becomes the continuation. Given instead as one item with the whole text,
+        which _record finds in neither line, it is put into the lines of this request it runs through."""
+        for i in sorted(records):
+            for it in (got.get(i) or {}).get("items") or []:
+                if not isinstance(it, dict):
+                    continue
+                text, head = str(it.get("text") or ""), str(it.get("head") or "").strip()
+                if not head or locate(cues[i]["words"], text):
+                    continue
+                for j in (i, i - 1):  # given in the line where it begins, as asked, or in the one where it ends
+                    span = locate_across(cues[j]["words"], cues[j + 1]["words"], text) if 0 <= j < len(cues) - 1 else None
+                    if not span:
+                        continue
+                    item = {"head": head, "pos": str(it.get("pos") or ""), "ipa": str(it.get("ipa") or ""), "zh": str(it.get("zh") or "")}
+                    if j in records:
+                        records[j]["items"].append(dict(item, a=span[0], b=len(cues[j]["words"]) - 1))
+                    if j + 1 in records:  # the continuation of a beginning that is marked; else all there is of it
+                        records[j + 1]["items"].append(dict(item, a=0, b=span[1], **({"cont": True} if j in records else {})))
+                    break
+        for i, r in records.items():
+            r["items"].sort(key=lambda x: x["a"])
+            heads = {key(it["head"]) for it in r["items"]}  # not only at the line's end: "goes so" / "much further"
+            for it in records.get(i + 1, {}).get("items", []):
+                if it["a"] == 0 and key(it["head"]) in heads:
+                    it["cont"] = True
 
     @staticmethod
     def _record(cue, i, ann, punctuated=False):

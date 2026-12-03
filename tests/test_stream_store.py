@@ -472,3 +472,51 @@ def test_written_subtitles_replace_recognised_speech(tmp_path):
     st.open("yts", "v4", "T", text, None, auto=True)
     r = st.open("yts", "v4", "T", text, None)
     assert [(c["s"], c["e"]) for c in r["cues"]] == [(0.0, 4.0), (2.0, 6.0)]
+
+
+def phrase_over(lines):
+    """A stand-in Claude that picks, in each line of `lines`, the text given for it."""
+    def fn(cues, start, count, reference):
+        return {i: {"i": i, "zh": f"译{i}", "items": [{"text": lines[i], "head": "idiom", "pos": "idiom", "ipa": "/x/", "zh": "义"}] if i in lines else []}
+                for i in range(start, start + count)}
+    return fn
+
+
+def test_a_phrase_that_runs_into_the_next_line_is_marked_in_both(tmp_path):
+    st, _, jobs = make(tmp_path, phrase_over({0: "beta w1 alpha"}))   # the lines are "w0 alpha beta", "w1 alpha beta"
+    st.open("nf", "123", "T", ttml(5), None)
+    st.sync("nf", "123", 0, 5, 0)
+    drain(jobs)
+    lines = st.sync("nf", "123", 0, 5, 0)["lines"]
+    item = {"head": "idiom", "pos": "idiom", "ipa": "/x/", "zh": "义"}
+    assert lines[0]["items"] == [dict(item, a=2, b=2)]
+    assert lines[1]["items"] == [dict(item, a=0, b=1, cont=True)]   # the rest of it: not a second occurrence
+
+
+def test_a_phrase_given_in_the_line_where_it_ends_is_marked_in_both_too(tmp_path):
+    st, _, jobs = make(tmp_path, phrase_over({1: "alpha beta w1"}))
+    st.open("nf", "123", "T", ttml(5), None)
+    st.sync("nf", "123", 0, 5, 0)
+    drain(jobs)
+    lines = st.sync("nf", "123", 0, 5, 0)["lines"]
+    assert [(it["a"], it["b"], it.get("cont")) for it in lines[0]["items"]] == [(1, 2, None)]
+    assert [(it["a"], it["b"], it.get("cont")) for it in lines[1]["items"]] == [(0, 0, True)]
+
+
+def test_a_phrase_running_out_of_the_batch_keeps_the_part_in_its_own_line(tmp_path):
+    st, _, jobs = make(tmp_path, phrase_over({11: "beta w12"}))   # the first batch is lines 0-11
+    st.open("nf", "123", "T", ttml(40), None)
+    st.sync("nf", "123", 0, 40, 0)
+    drain(jobs)
+    lines = {r["i"]: r for r in st.sync("nf", "123", 0, 40, 0)["lines"]}
+    assert [(it["a"], it["b"]) for it in lines[11]["items"]] == [(2, 2)]
+    assert lines[12]["items"] == []   # done by another request, which is not rewritten
+
+
+def test_the_two_parts_of_a_phrase_given_line_by_line_are_one_occurrence(tmp_path):
+    st, _, jobs = make(tmp_path, phrase_over({0: "alpha beta", 1: "w1", 3: "w3"}))   # line 2 has no part of it
+    st.open("nf", "123", "T", ttml(5), None)
+    st.sync("nf", "123", 0, 5, 0)
+    drain(jobs)
+    lines = st.sync("nf", "123", 0, 5, 0)["lines"]
+    assert [[(it["a"], it["b"], it.get("cont")) for it in r["items"]] for r in lines[:4]] == [[(1, 2, None)], [(0, 0, True)], [], [(0, 0, None)]]

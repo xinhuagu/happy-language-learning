@@ -188,7 +188,8 @@
     for (const i of Object.keys(lines)) {
       const cue = cues[i];
       if (!cue) continue;
-      for (const it of lines[i].items || []) found.push({ t: cue.wt[it.a] ?? cue.s, c: Number(i), it });
+      // `cont`: the rest of a phrase that began in the line before, where it is counted
+      for (const it of lines[i].items || []) if (!it.cont) found.push({ t: cue.wt[it.a] ?? cue.s, c: Number(i), it });
     }
     found.sort((x, y) => x.t - y.t || x.c - y.c);
     const entries = [], index = new Map(), hits = [];

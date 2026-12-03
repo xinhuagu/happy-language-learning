@@ -217,3 +217,11 @@ test("plainCase: a file in capitals in lower case, sentences and I with a capita
 test("plainCase: nothing for a file in ordinary case, even with a shouted line", () => {
   assert.equal(C.plainCase([["Oh", "no."], ["STOP", "IT!"], ["Fine."]].map(words => ({ words }))), null);
 });
+
+test("buildIndex counts a phrase that runs over two lines once", () => {
+  const it = { head: "not too shabby", pos: "idiom", ipa: "", zh: "不赖" };
+  const lines = { 0: { zh: "", items: [{ ...it, a: 1, b: 2 }] }, 1: { zh: "", items: [{ ...it, a: 0, b: 0, cont: true }] } };
+  const { entries, hits } = C.buildIndex(cues, lines);
+  assert.deepEqual(entries.map(e => [e.head, e.count]), [["not too shabby", 1]]);
+  assert.deepEqual(hits.map(h => h.c), [0]);
+});

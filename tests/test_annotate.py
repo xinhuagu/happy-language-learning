@@ -20,7 +20,7 @@ def test_build_prompt():
     assert "前文" not in annotate.build_prompt("T", CUES, 0, 1)
 
 
-# build_prompt("T", CUES, 5, 2) as it was before marks were added, pasted
+# build_prompt("T", CUES, 5, 2) with no marks, pasted
 TODAY = """视频：《T》。下面是按时间顺序的英文字幕行（语音识别所得，个别词可能识别有误，请按上下文理解）。
 
 任务：
@@ -32,6 +32,8 @@ TODAY = """视频：《T》。下面是按时间顺序的英文字幕行（语�
 
 每个 item 的字段：
 - text：该行中的原文片段，必须与行内文字逐字一致（连续的词，保持原有词形）
+  词组跨到下一行时（如这一行以 not too 结尾、下一行以 shabby 开头）不要漏掉：两行各写一个 item，text 是各自行内的那一部分（not too / shabby），
+  其余字段两行相同，head 是完整的词组（not too shabby）
 - head：词典原形（动词原形、名词单数；词组用通用形式，如 "in one's possession"）
 - pos：n. / v. / adj. / adv. / phr. v. / idiom / phr. 等
 - ipa：head 的美式音标，如 /ˈprɑːsɪkjuːt/
@@ -140,3 +142,14 @@ def test_words_are_picked_for_an_advanced_learner():
     p = annotate.build_prompt("T", CUES, 0, 1)
     assert "约 C1" in p and "C1/C2" in p and "B2 水平" not in p
     assert "不要选 B2 及以下的常见词和日常口语" in p
+
+
+def test_locate_across_finds_a_phrase_that_runs_over_the_line_end():
+    assert annotate.locate_across(["either", "way", "not", "too"], ["shabby.", "I'm", "at"], "not too shabby") == (2, 0)
+    assert annotate.locate_across(["not", "too"], ["shabby"], "not too") is None      # all of it in the first line
+    assert annotate.locate_across(["not", "too"], ["shabby", "at"], "shabby at") is None   # all of it in the second
+    assert annotate.locate_across(["not", "too"], ["shabby"], "happy camper") is None
+
+
+def test_the_prompt_says_how_to_give_a_phrase_that_runs_into_the_next_line():
+    assert "跨到下一行" in annotate.build_prompt("T", CUES, 0, 1)
