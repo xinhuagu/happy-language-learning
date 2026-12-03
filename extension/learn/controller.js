@@ -140,11 +140,13 @@
     document.documentElement.classList.remove("hel-on");  // the site's own subtitles show again
   }
 
-  function fail(id, quiet) {
+  // why: what went wrong, in a word, shown after the notice so the cause can be told without a console
+  // (a phone has none): the page script's error, "server-..." for the local server, "no-container"
+  function fail(id, quiet, why) {
     stop();
     if (quiet || told.has(id)) return;
     told.add(id);
-    HELOverlay.toast("Happy English 在这一集用不了，已切回原版字幕");
+    HELOverlay.toast("Happy English 在这一集用不了，已切回原版字幕" + (why ? `（${why}）` : ""));
   }
 
   // Start or stop according to what is playing, where, and whether the mode is on. Called whenever any
@@ -163,18 +165,20 @@
     const tr = await page("tracks");
     if (my !== token) return;
     if (!tr.ok) {
-      fail(id, tr.error === "no-english");  // nothing to learn from: stay out of the way, silently
+      fail(id, tr.error === "no-english", tr.error);  // nothing to learn from: stay out of the way, silently
       return;
     }
     if (tr.movieId !== id) return;                           // it moved on meanwhile; that episode gets its own round
     // a timeline the site sent but that cannot be used: the clock and the seeks would go wrong, so not at all
     const desc = tr.timeline === undefined ? null : HELCore.timeline(tr.timeline);
-    if (tr.timeline !== undefined && !desc) return fail(id);
+    if (tr.timeline !== undefined && !desc) return fail(id, false, "timeline");
     const body = { site: HELSite.site, id, title: tr.title, en: tr.en, zh: tr.zh, heard: tr.heard, auto: !!tr.auto };
     const opened = await api("/api/stream/open", body);
     if (my !== token) return;
     const box = container();
-    if (!opened.ok || opened.status !== 200 || !box) return fail(id);
+    if (!opened.ok) return fail(id, false, "server-" + (opened.error || "offline"));
+    if (opened.status !== 200) return fail(id, false, "server-" + opened.status);
+    if (!box) return fail(id, false, "no-container");
 
     // what was remembered for the title holds only for the same list of breaks
     const breaks = desc ? desc.breaks : null, kept = spliced.get(id);
