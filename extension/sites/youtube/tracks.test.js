@@ -48,3 +48,13 @@ test("fileUrl: the track's address with what the player's request had more, as T
   assert.equal(C.fileUrl(null, request), null);
   assert.equal(C.fileUrl(t("en"), null), null);
 });
+
+test("fileUrl: what names the track the player asked for is not carried over to another track", () => {
+  // the player asked for a written track named "CC1": a track without that name would come back empty
+  const written = "https://www.youtube.com/api/timedtext?v=abc&lang=en&name=CC1&pot=TOKEN";
+  const heard = new URL(C.fileUrl(t("en", "asr"), written));
+  assert.deepEqual(Object.fromEntries(heard.searchParams), { v: "abc", lang: "en", kind: "asr", pot: "TOKEN", fmt: "ttml" });
+  // it asked for recognised speech: the written track is not turned into that
+  const asr = "https://www.youtube.com/api/timedtext?v=abc&lang=en&kind=asr&pot=TOKEN";
+  assert.equal(new URL(C.fileUrl(t("en"), asr)).searchParams.has("kind"), false);
+});

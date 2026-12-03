@@ -47,13 +47,18 @@
     return mine.find(raw => parse(raw).searchParams.has("pot")) || mine[0] || null;
   }
 
+  // What in a subtitle address says which track it is. Taken from the player's request for another track,
+  // it asks for a track that is not there ("name=CC1" on recognised speech, which has no name) and the
+  // reply is empty, or for the wrong one ("kind=asr" on a written track).
+  const TRACK = new Set(["lang", "kind", "name", "tlang"]);
+
   // The address of a track's file as TTML: the track's own address, with whatever the player's request
-  // (for any track of the same video) had more than it. null when either is not a subtitle address, or
-  // they are for different videos.
+  // (for any track of the same video) had more than it, but what names a track. null when either is not
+  // a subtitle address, or they are for different videos.
   function fileUrl(track, request) {
     const u = parse(track && track.baseUrl), r = parse(request);
     if (!u || !r || !u.searchParams.get("v") || u.searchParams.get("v") !== r.searchParams.get("v")) return null;
-    for (const [k, v] of r.searchParams) if (!u.searchParams.has(k)) u.searchParams.set(k, v);
+    for (const [k, v] of r.searchParams) if (!u.searchParams.has(k) && !TRACK.has(k)) u.searchParams.set(k, v);
     u.searchParams.set("fmt", "ttml");
     u.searchParams.delete("tlang");   // the track as written, not the player's translation of it
     return u.href;
