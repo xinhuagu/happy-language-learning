@@ -69,6 +69,32 @@
 .hel-dots i.hel-f { background: #cfc8ba; }
 .hel-entry.hel-cur .hel-dots i.hel-f { background: var(--accent); }
 
+/* A small player: a phone held upright, where the picture is a strip some 400px wide. The sizes above
+   bottom out at what suits a desk, and the list would take a third of the strip: so smaller lines, lower
+   down, and of the list only the word just reached, as a card in the top corner. */
+@container (max-width: 640px) {
+  #hel-subs, #hel-root.hel-panel-on #hel-subs { right: 0; bottom: 9%; padding: 0 3%; }
+  #hel-en { font-size: clamp(14px, 4.3cqw, 22px); line-height: 1.22; }
+  #hel-zh { margin-top: .25em; font-size: clamp(12px, 3.5cqw, 20px); }
+  #hel-panel { left: auto; bottom: auto; top: 2cqh; right: 2cqw; width: auto; max-width: 62cqw; padding: 0; background: none; }
+  #hel-phead, #hel-note { display: none; }
+  #hel-scroll { flex: none; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  #hel-list { position: static; padding-top: 0; transform: none !important; }
+  .hel-entry { display: none; padding: 5px 8px; }
+  .hel-entry.hel-cur { display: block; background: rgba(0,0,0,.62); }
+  .hel-head { font-size: 14px; }
+  .hel-ipa, .hel-mean { font-size: 12px; margin-top: 2px; }
+  .hel-foot { margin-top: 2px; }
+  .hel-dots { display: none; }
+}
+/* fingers, on a player of any size: marks big enough to hit, and no hover that sticks after a tap */
+@media (pointer: coarse) {
+  .hel-votes { gap: 10px; }
+  .hel-vote { width: 26px; height: 26px; padding: 3px; }
+  .hel-entry:hover { opacity: .42; }
+  .hel-entry.hel-cur:hover { opacity: 1; }
+}
+
 #hel-toast { position: fixed; top: 16px; right: 16px; z-index: 2147483647; max-width: 340px; padding: 11px 15px;
              border-radius: 10px; background: #3a4250; color: #fff; font: 14px/1.45 system-ui, "Microsoft YaHei", sans-serif;
              box-shadow: 0 6px 22px rgba(0,0,0,.3); pointer-events: none; }

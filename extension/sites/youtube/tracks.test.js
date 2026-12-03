@@ -58,3 +58,13 @@ test("fileUrl: what names the track the player asked for is not carried over to 
   const asr = "https://www.youtube.com/api/timedtext?v=abc&lang=en&kind=asr&pot=TOKEN";
   assert.equal(new URL(C.fileUrl(t("en"), asr)).searchParams.has("kind"), false);
 });
+
+test("the phone's site, m.youtube.com: its subtitle requests count, and files are asked for where the player asked", () => {
+  const request = "https://m.youtube.com/api/timedtext?v=abc&lang=en&pot=TOKEN&c=MWEB";
+  assert.equal(C.videoOf(request), "abc");
+  assert.equal(C.requestFor([request], "abc"), request);
+  const u = new URL(C.fileUrl(t("zh-CN"), request));   // the track's own address names www
+  assert.equal(u.origin + u.pathname, "https://m.youtube.com/api/timedtext");
+  assert.deepEqual(Object.fromEntries(u.searchParams), { v: "abc", lang: "zh-CN", fmt: "ttml", pot: "TOKEN", c: "MWEB" });
+  assert.equal(C.videoOf("https://music.youtube.com/api/timedtext?v=abc"), null);
+});

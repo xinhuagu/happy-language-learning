@@ -6,7 +6,7 @@
     site: "yts",
     watching: () => location.pathname === "/watch",
     container: player,
-    video: () => document.querySelector("#movie_player video.html5-main-video"),
+    video: () => document.querySelector("#movie_player video.html5-main-video") || document.querySelector("#movie_player video"),
     // an ad plays in the same <video>, on its own clock; the player says so
     interrupted: () => !!player()?.classList.contains("ad-showing"),
   };

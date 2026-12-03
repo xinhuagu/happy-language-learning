@@ -13,7 +13,9 @@
   function note(raw) {
     try {
       raw = typeof raw === "string" ? raw : raw instanceof URL ? raw.href : raw && raw.url;
-      if (typeof raw !== "string" || !HELYouTube.videoOf(raw)) return;
+      if (typeof raw !== "string") return;
+      raw = new URL(raw, location.href).href;   // an address without a host is on this one (www or m)
+      if (!HELYouTube.videoOf(raw)) return;
       seen.push(raw);
       if (seen.length > 20) seen.shift();
     } catch {}

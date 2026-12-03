@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Happy English Learning",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "在 Netflix、Prime Video 和 YouTube 上显示双语字幕和词表。本机的 Happy English 程序没开会自动启动。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2g1mBgdVVv4dplvESVOq+XKiwxBMh90hebHRa4AmvYiLKbaefvxZvOeCMa20xiTGWkegfOb2rRDOehnFNsB2bTi3ijecZe9N0CYJIhrHszwe/1fEwkZdoXXuj4sHV+pQPaOjkFj+RncY71Ded6XL4wzmK054ZUHQbe5pfxcVVMEiSpETatYBAz3xl1rG6CJ/ouQy7gVLtkhlx0nwKBEgRx4LVdfrr1L7B/0sHfZOmFmMxX/UYPk7DBtGCF8cztiJoWMTyJT8cs1HHj1sADZ7wX8YERE3ngPLhqIjBg9D/oC8LRQmyx/to9TprosONhsz7s/qI7uJ0DJ4AWavOfJtjQIDAQAB",
   "permissions": [
@@ -45,7 +45,8 @@
     },
     {
       "matches": [
-        "https://www.youtube.com/*"
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
       ],
       "js": [
         "sites/youtube/tracks.js",
@@ -56,7 +57,8 @@
     },
     {
       "matches": [
-        "https://www.youtube.com/*"
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
       ],
       "js": [
         "learn/core.js",

@@ -12,7 +12,8 @@ const SITES = [
   { watch: url => url.startsWith("https://www.netflix.com/watch/"), on: url => url.startsWith("https://www.netflix.com/") },
   // the content scripts run only on these video paths, so only tabs there may call the server
   { watch: url => AMAZON_VIDEO.test(url), on: url => AMAZON_VIDEO.test(url) },
-  { watch: url => url.startsWith("https://www.youtube.com/watch"), on: url => url.startsWith("https://www.youtube.com/") },
+  // m.youtube.com is what a phone gets; the player and its subtitle requests are the same there
+  { watch: url => /^https:\/\/(www|m)\.youtube\.com\/watch/.test(url), on: url => /^https:\/\/(www|m)\.youtube\.com\//.test(url) },
 ];
 const onSite = url => SITES.some(s => s.on(url ?? ""));
 const STREAM_API = ["/api/stream/open", "/api/stream/sync", "/api/words/vote"];

@@ -1,7 +1,8 @@
 // YouTube's subtitle tracks and files: the decisions that need neither the page nor the extension APIs,
 // so page.js (page world) can use them and `node --test extension/sites/youtube/tracks.test.js` can test them.
 (() => {
-  const FILES = "https://www.youtube.com/api/timedtext";
+  // www.youtube.com on a computer, m.youtube.com on a phone
+  const HOSTS = new Set(["https://www.youtube.com", "https://m.youtube.com"]), FILES = "/api/timedtext";
 
   // Which of the tracks the player lists to read ({ languageCode, kind, baseUrl }; kind "asr" is speech
   // recognition): English and Chinese as somebody wrote them, and the English as heard (timed by the sound). When
@@ -26,7 +27,7 @@
   function parse(raw) {
     try {
       const u = new URL(String(raw), "https://www.youtube.com/");
-      return u.origin + u.pathname === FILES ? u : null;
+      return HOSTS.has(u.origin) && u.pathname === FILES ? u : null;
     } catch {
       return null;
     }
@@ -59,6 +60,7 @@
     const u = parse(track && track.baseUrl), r = parse(request);
     if (!u || !r || !u.searchParams.get("v") || u.searchParams.get("v") !== r.searchParams.get("v")) return null;
     for (const [k, v] of r.searchParams) if (!u.searchParams.has(k) && !TRACK.has(k)) u.searchParams.set(k, v);
+    u.host = r.host;                  // where the player asked: the track's own address can name the other host, which the page may not read
     u.searchParams.set("fmt", "ttml");
     u.searchParams.delete("tlang");   // the track as written, not the player's translation of it
     return u.href;
