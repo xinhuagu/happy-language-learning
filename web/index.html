@@ -32,8 +32,8 @@
 <main>
   <h1>Happy English Learning</h1>
   <p class="sub">在 Netflix、Prime Video 和 YouTube 上看视频时，浏览器扩展会显示双语字幕和词表。<br>
-    看的时候按 , 标记值得学的词，按 . 标记太简单的词（以后不再出现）。标过的词都在这里。</p>
-  <p class="sub" id="none" hidden>还没有标过的词。</p>
+    看的时候按 , 标记值得学的词，按 . 标记太简单的词（以后不再出现）。标为值得学的词都在这里。</p>
+  <p class="sub" id="none" hidden>还没有标为值得学的词。</p>
   <div id="marked" hidden></div>
 </main>
 
@@ -65,7 +65,7 @@ let words = [];
 async function load() {
   try {
     const res = await fetch('/api/words');
-    words = res.ok ? (await res.json()).words : [];
+    words = res.ok ? (await res.json()).words.filter(w => w.vote === 'up') : [];  // only the words worth learning are listed
   } catch { words = []; }
   render();
 }
@@ -75,11 +75,9 @@ function render() {
   box.hidden = !words.length;
   $('none').hidden = !!words.length;
   box.textContent = '';
-  for (const [vote, title] of [['up', '值得学'], ['down', '太简单']]) {
-    const group = words.filter(w => w.vote === vote);
-    if (!group.length) continue;
-    box.append(el('h3', '', `${title}（${group.length}）`));
-    for (const w of group) {
+  if (words.length) {
+    box.append(el('h3', '', `值得学（${words.length}）`));
+    for (const w of words) {
       const row = el('div', 'mw'), undo = el('button', '', '取消标记');
       undo.onclick = async () => {
         undo.disabled = true;
