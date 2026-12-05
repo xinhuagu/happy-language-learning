@@ -1,0 +1,48 @@
+# Happy English Learning
+
+Bilingual subtitles (English + Simplified Chinese) and a word list over the player of Netflix, Prime Video and YouTube, for learning English while watching.
+
+在 Netflix、Prime Video 和 YouTube 的播放器上显示中英双语字幕和词表，边看边学英语。
+
+## How it works
+
+- A browser extension (`extension/`) reads the English subtitles the site's own player has loaded and shows an overlay on top of the player.
+- A small local server (`hel.py`, on `127.0.0.1:8765`) has each line translated and picks the words worth learning, by calling the Claude Code CLI. It also keeps your marks on words; the page at `/` lists them.
+- The video never leaves the site. Subtitles and translations are cached on your own machine only, in `data/`.
+
+## Requirements
+
+- Your own valid subscription or access to the site you are watching.
+- The [Claude Code](https://claude.com/claude-code) CLI (`claude`) on your `PATH`.
+- Python 3.10+ and [uv](https://docs.astral.sh/uv/).
+- Chrome or Edge.
+
+## Running
+
+1. Load `extension/` as an unpacked extension.
+2. On Windows, run `native-host/install.ps1` once, so the extension can start the server when it is not running.
+3. Or start the server yourself: `uv run hel.py serve`
+
+## Disclaimer
+
+This is a personal, non-commercial project for language learning. It is not affiliated with, endorsed by, or sponsored by Netflix, Amazon, Google/YouTube or Anthropic. All product names and trademarks belong to their owners and are used here only to say which sites the extension works on.
+
+- **No content is provided.** The project contains no videos, subtitles or translations, and does not give access to any. It only works with content you can already watch on your own account.
+- **No protection is circumvented.** It does not decrypt, download or record video, and does not bypass DRM or any other access control. It reads only the subtitle text that the site's player loads in your browser.
+- **Local and private.** Subtitles and their translations are stored on your machine for your own study. Do not share or publish them: they remain the property of their rights holders.
+- **Third-party processing.** Subtitle lines are sent to Claude through your own Claude Code installation for translation, under your own account and its terms.
+- **Your responsibility.** Using browser extensions that change a streaming site's player may be against that site's terms of use and could affect your account. Check the terms that apply to you and the law where you live. You use this software at your own risk.
+
+The software is provided "as is", without warranty of any kind. The author accepts no liability for any consequence of its use.
+
+## 免责声明
+
+本项目是个人的、非商业的语言学习工具，与 Netflix、Amazon、Google/YouTube 及 Anthropic 均无关联，也未获其认可或赞助。文中出现的产品名称和商标归各自所有者所有，仅用于说明扩展适用于哪些网站。
+
+- **不提供任何内容。** 项目不包含、也不提供任何视频、字幕或译文，只能用于你本人账号下本来就能观看的内容。
+- **不规避任何保护措施。** 不解密、不下载、不录制视频，不绕过 DRM 或其他访问控制，只读取网站播放器在你浏览器里已加载的字幕文本。
+- **仅限本机、仅供自用。** 字幕及译文保存在你自己的电脑上，供个人学习。请勿分享或公开，其权利仍属于原权利人。
+- **第三方处理。** 字幕文本会通过你自己安装的 Claude Code 发给 Claude 翻译，适用你自己账号的条款。
+- **风险自负。** 使用会改动流媒体播放器的浏览器扩展，可能违反该网站的使用条款并影响你的账号。请自行确认适用于你的条款和你所在地的法律。
+
+本软件按"现状"提供，不作任何担保；作者不对使用本软件产生的任何后果负责。
