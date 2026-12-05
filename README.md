@@ -4,6 +4,17 @@ Bilingual subtitles (English + Simplified Chinese) and a word list over the play
 
 在 Netflix、Prime Video 和 YouTube 的播放器上显示中英双语字幕和词表，边看边学英语。
 
+## Languages
+
+| Watching in | Subtitles shown | Status |
+| --- | --- | --- |
+| English | English + Simplified Chinese | Works today |
+| German | German + Simplified Chinese | Planned, not built yet |
+
+German → Chinese is the next language pair: the same overlay and word list over German-language video, with lines translated into Chinese and the German words and phrases worth learning picked out.
+
+计划中的功能：在现有的"英语 → 中文"之外，增加"德语 → 中文"，即看德语视频时显示德中双语字幕，并挑出值得学的德语词和短语。目前尚未实现。
+
 ## How it works
 
 - A browser extension (`extension/`) reads the English subtitles the site's own player has loaded and shows an overlay on top of the player.
